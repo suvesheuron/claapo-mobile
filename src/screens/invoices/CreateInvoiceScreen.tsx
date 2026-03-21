@@ -1,0 +1,501 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  StyleSheet,
+  Platform,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Typography, Spacing } from '../../theme';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import Input from '../../components/ui/Input';
+import { createInvoice } from '../../api/endpoints/invoices';
+import { getProjects } from '../../api/endpoints/projects';
+import { formatPaise } from '../../utils/currency';
+import type { Project } from '../../types/models';
+import DateTimePicker from '@react-native-community/datetimepicker';
+
+interface LineItem {
+  key: string;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+}
+
+function generateKey(): string {
+  return Math.random().toString(36).substring(2, 10);
+}
+
+function parseYMD(ymd: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
+export default function CreateInvoiceScreen({ navigation }: any) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [showProjectPicker, setShowProjectPicker] = useState(false);
+  const [lineItems, setLineItems] = useState<LineItem[]>([
+    { key: generateKey(), description: '', quantity: '1', unitPrice: '' },
+  ]);
+  const [dueDate, setDueDate] = useState('');
+  const [duePickerVisible, setDuePickerVisible] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await getProjects();
+        setProjects(data);
+      } catch {
+        // silently fail
+      } finally {
+        setProjectsLoading(false);
+      }
+    })();
+  }, []);
+
+  const selectedProject = projects.find((p) => p.id === selectedProjectId);
+
+  const updateLineItem = (key: string, field: keyof LineItem, value: string) => {
+    setLineItems((prev) =>
+      prev.map((item) =>
+        item.key === key ? { ...item, [field]: value } : item,
+      ),
+    );
+  };
+
+  const addLineItem = () => {
+    setLineItems((prev) => [
+      ...prev,
+      { key: generateKey(), description: '', quantity: '1', unitPrice: '' },
+    ]);
+  };
+
+  const removeLineItem = (key: string) => {
+    if (lineItems.length <= 1) return;
+    setLineItems((prev) => prev.filter((item) => item.key !== key));
+  };
+
+  const getItemAmount = (item: LineItem): number => {
+    const qty = parseFloat(item.quantity) || 0;
+    const price = parseFloat(item.unitPrice) || 0;
+    return Math.round(qty * price * 100); // paise
+  };
+
+  const subtotal = lineItems.reduce((sum, item) => sum + getItemAmount(item), 0);
+  const gst = Math.round(subtotal * 0.18);
+  const total = subtotal + gst;
+
+  const handleCreate = async () => {
+    if (!selectedProjectId) {
+      Alert.alert('Error', 'Please select a project');
+      return;
+    }
+
+    const validItems = lineItems.filter(
+      (item) =>
+        item.description.trim() &&
+        parseFloat(item.quantity) > 0 &&
+        parseFloat(item.unitPrice) > 0,
+    );
+
+    if (validItems.length === 0) {
+      Alert.alert('Error', 'Please add at least one valid line item');
+      return;
+    }
+
+    if (dueDate) {
+      const due = parseYMD(dueDate);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (!due || isNaN(due.getTime())) {
+        Alert.alert('Error', 'Please enter a valid due date (YYYY-MM-DD)');
+        return;
+      }
+      if (due < today) {
+        Alert.alert('Error', 'Due date must be today or later');
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      await createInvoice({
+        projectId: selectedProjectId,
+        lineItems: validItems.map((item) => ({
+          description: item.description.trim(),
+          quantity: parseFloat(item.quantity),
+          unitPrice: Math.round(parseFloat(item.unitPrice) * 100), // paise
+        })),
+        dueDate: dueDate || undefined,
+      });
+      Alert.alert('Success', 'Invoice created successfully', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to create invoice');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Create Invoice</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Project Picker */}
+        <Card style={styles.section}>
+          <Text style={styles.sectionLabel}>Project</Text>
+          <TouchableOpacity
+            style={styles.pickerButton}
+            onPress={() => setShowProjectPicker(!showProjectPicker)}
+          >
+            <Text
+              style={[
+                styles.pickerText,
+                !selectedProject && styles.pickerPlaceholder,
+              ]}
+            >
+              {selectedProject?.title ?? 'Select a project'}
+            </Text>
+            <Ionicons
+              name={showProjectPicker ? 'chevron-up' : 'chevron-down'}
+              size={20}
+              color={Colors.textTertiary}
+            />
+          </TouchableOpacity>
+          {showProjectPicker && (
+            <View style={styles.pickerDropdown}>
+              {projectsLoading ? (
+                <Text style={styles.pickerOption}>Loading...</Text>
+              ) : projects.length === 0 ? (
+                <Text style={styles.pickerOption}>No projects available</Text>
+              ) : (
+                projects.map((p) => (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={[
+                      styles.pickerOptionBtn,
+                      p.id === selectedProjectId && styles.pickerOptionSelected,
+                    ]}
+                    onPress={() => {
+                      setSelectedProjectId(p.id);
+                      setShowProjectPicker(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerOption,
+                        p.id === selectedProjectId && styles.pickerOptionTextActive,
+                      ]}
+                    >
+                      {p.title}
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              )}
+            </View>
+          )}
+        </Card>
+
+        {/* Line Items */}
+        <Card style={styles.section}>
+          <Text style={styles.sectionLabel}>Line Items</Text>
+          {lineItems.map((item, idx) => (
+            <View key={item.key} style={styles.lineItem}>
+              <View style={styles.lineItemHeader}>
+                <Text style={styles.lineItemIndex}>Item {idx + 1}</Text>
+                {lineItems.length > 1 && (
+                  <TouchableOpacity onPress={() => removeLineItem(item.key)}>
+                    <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Input
+                label="Description"
+                value={item.description}
+                onChangeText={(val) => updateLineItem(item.key, 'description', val)}
+                placeholder="Service description"
+              />
+              <View style={styles.lineItemRow}>
+                <View style={styles.lineItemHalf}>
+                  <Input
+                    label="Quantity"
+                    value={item.quantity}
+                    onChangeText={(val) => updateLineItem(item.key, 'quantity', val)}
+                    keyboardType="numeric"
+                    placeholder="1"
+                  />
+                </View>
+                <View style={styles.lineItemGap} />
+                <View style={styles.lineItemHalf}>
+                  <Input
+                    label="Unit Price (INR)"
+                    value={item.unitPrice}
+                    onChangeText={(val) => updateLineItem(item.key, 'unitPrice', val)}
+                    keyboardType="numeric"
+                    placeholder="0.00"
+                  />
+                </View>
+              </View>
+              <View style={styles.lineItemAmount}>
+                <Text style={styles.lineItemAmountLabel}>Amount:</Text>
+                <Text style={styles.lineItemAmountValue}>
+                  {formatPaise(getItemAmount(item))}
+                </Text>
+              </View>
+            </View>
+          ))}
+          <TouchableOpacity style={styles.addItemBtn} onPress={addLineItem}>
+            <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
+            <Text style={styles.addItemText}>Add Line Item</Text>
+          </TouchableOpacity>
+        </Card>
+
+        {/* Totals */}
+        <Card style={styles.section}>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Subtotal</Text>
+            <Text style={styles.totalValue}>{formatPaise(subtotal)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>GST (18%)</Text>
+            <Text style={styles.totalValue}>{formatPaise(gst)}</Text>
+          </View>
+          <View style={[styles.totalRow, styles.grandTotalRow]}>
+            <Text style={styles.grandTotalLabel}>Total</Text>
+            <Text style={styles.grandTotalValue}>{formatPaise(total)}</Text>
+          </View>
+        </Card>
+
+        {/* Due Date */}
+        <Card style={styles.section}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setDuePickerVisible(true)}
+            style={styles.pickerButton}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionLabel}>Due Date</Text>
+              <Text style={dueDate ? styles.dateValueText : styles.pickerPlaceholder}>
+                {dueDate
+                  ? new Date(`${dueDate}T00:00:00`).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : 'Select due date'}
+              </Text>
+            </View>
+            <Ionicons name="calendar-outline" size={20} color={Colors.textTertiary} />
+          </TouchableOpacity>
+
+          {duePickerVisible && (
+            <DateTimePicker
+              value={parseYMD(dueDate) ?? new Date()}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              onChange={(event, selected) => {
+                setDuePickerVisible(false);
+                if (selected) setDueDate(`${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, '0')}-${String(selected.getDate()).padStart(2, '0')}`);
+              }}
+            />
+          )}
+        </Card>
+
+        {/* Submit */}
+        <Button
+          title="Create Invoice"
+          onPress={handleCreate}
+          icon="receipt-outline"
+          fullWidth
+          loading={loading}
+          size="lg"
+        />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: Spacing.md,
+  },
+  headerTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+  },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: 40,
+  },
+  section: {
+    marginBottom: Spacing.lg,
+  },
+  sectionLabel: {
+    ...Typography.captionBold,
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: Spacing.md,
+  },
+  pickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.surface,
+    minHeight: 48,
+  },
+  pickerText: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  pickerPlaceholder: {
+    color: Colors.textTertiary,
+  },
+  dateValueText: {
+    ...Typography.body,
+    color: Colors.text,
+    marginTop: 2,
+  },
+  pickerDropdown: {
+    marginTop: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.surface,
+    maxHeight: 200,
+  },
+  pickerOptionBtn: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  pickerOptionSelected: {
+    backgroundColor: Colors.primaryLight,
+  },
+  pickerOption: {
+    ...Typography.body,
+    color: Colors.text,
+  },
+  pickerOptionTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  lineItem: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+    paddingBottom: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  lineItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  lineItemIndex: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  lineItemRow: {
+    flexDirection: 'row',
+  },
+  lineItemHalf: {
+    flex: 1,
+  },
+  lineItemGap: {
+    width: Spacing.md,
+  },
+  lineItemAmount: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  lineItemAmountLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginRight: Spacing.sm,
+  },
+  lineItemAmountValue: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  addItemBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+  },
+  addItemText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    marginLeft: Spacing.sm,
+  },
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
+  totalLabel: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  totalValue: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  grandTotalRow: {
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  grandTotalLabel: {
+    ...Typography.h3,
+    color: Colors.text,
+  },
+  grandTotalValue: {
+    ...Typography.h3,
+    color: Colors.primary,
+  },
+});

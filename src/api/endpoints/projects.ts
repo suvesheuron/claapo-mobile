@@ -1,0 +1,49 @@
+import { api } from '../client';
+import { Project, BookingRequest } from '../../types/models';
+
+export interface CreateProjectPayload {
+  title: string;
+  description?: string;
+  productionHouseName?: string;
+  startDate: string;
+  endDate: string;
+  deliveryDate?: string;
+  shootDates?: string[];
+  shootLocations?: string[];
+  locationCity?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+}
+
+export async function getProjects() {
+  const res = await api.get<any>('/projects');
+  if (Array.isArray(res)) return res as Project[];
+  if (res?.items && Array.isArray(res.items)) return res.items as Project[];
+  return [] as Project[];
+}
+
+export async function getProjectsLimited(limit: number) {
+  const res = await api.get<any>(`/projects?limit=${limit}`);
+  if (Array.isArray(res)) return res as Project[];
+  if (res?.items && Array.isArray(res.items)) return res.items as Project[];
+  return [] as Project[];
+}
+
+export async function getProjectDetail(id: string) {
+  return api.get<Project>(`/projects/${id}`);
+}
+
+export async function createProject(data: CreateProjectPayload) {
+  return api.post<Project>('/projects', data);
+}
+
+export async function updateProject(id: string, data: Partial<CreateProjectPayload>) {
+  return api.patch<Project>(`/projects/${id}`, data);
+}
+
+export async function getOngoingProjects() {
+  const res = await api.get<any>('/bookings/incoming?status=accepted&status=locked');
+  if (Array.isArray(res)) return res as BookingRequest[];
+  if (res?.items && Array.isArray(res.items)) return res.items as BookingRequest[];
+  return [] as BookingRequest[];
+}

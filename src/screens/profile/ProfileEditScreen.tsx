@@ -1,0 +1,902 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Typography, Spacing } from '../../theme';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import Input from '../../components/ui/Input';
+import Avatar from '../../components/ui/Avatar';
+import { api } from '../../api/client';
+import { getMyProfile, updateIndividualProfile, updateCompanyProfile, updateVendorProfile } from '../../api/endpoints/profile';
+import { useAuthStore } from '../../stores/authStore';
+import type { User, VendorType } from '../../types/models';
+
+import {
+  ORGANIZATION_COMPANY_TYPES,
+  INDIVIDUAL_GENRES,
+  INDIVIDUAL_SKILL_ROLES,
+  VENDOR_CATEGORY_OPTIONS,
+  VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE,
+  BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY,
+  normalizeSkill,
+  getSkillDisplay,
+} from '../../constants/roles';
+
+export default function ProfileEditScreen({ navigation }: any) {
+  const authUser = useAuthStore((s) => s.user);
+  const role = authUser?.role;
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // Individual fields
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [aboutMe, setAboutMe] = useState('');
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [genre, setGenre] = useState('');
+  const [showSkillsPicker, setShowSkillsPicker] = useState(false);
+  const [showGenrePicker, setShowGenrePicker] = useState(false);
+  const [locationCity, setLocationCity] = useState('');
+  const [locationState, setLocationState] = useState('');
+  const [dailyRateMin, setDailyRateMin] = useState('');
+  const [dailyRateMax, setDailyRateMax] = useState('');
+  const [imdbUrl, setImdbUrl] = useState('');
+  const [instagramUrl, setInstagramUrl] = useState('');
+
+  // Company / Vendor fields
+  const [companyName, setCompanyName] = useState('');
+  const [companyType, setCompanyType] = useState('');
+  const [showCompanyTypePicker, setShowCompanyTypePicker] = useState(false);
+  const [vendorType, setVendorType] = useState('');
+  const [vendorCategory, setVendorCategory] = useState('');
+  const [showVendorTypePicker, setShowVendorTypePicker] = useState(false);
+  const [address, setAddress] = useState('');
+  const [website, setWebsite] = useState('');
+  const [aboutUs, setAboutUs] = useState('');
+  const [panNumber, setPanNumber] = useState('');
+  const [gstNumber, setGstNumber] = useState('');
+  const [isGstVerified, setIsGstVerified] = useState(false);
+
+  const [avatarUri, setAvatarUri] = useState<string | undefined>(undefined);
+
+  const fetchProfile = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getMyProfile() as any;
+
+      if (role === 'individual' && data.individualProfile) {
+        const p = data.individualProfile;
+        setDisplayName(p.displayName ?? '');
+        setBio(p.bio ?? '');
+        setAboutMe(p.aboutMe ?? '');
+        setSelectedSkills((p.skills ?? []).map(normalizeSkill));
+        setGenre(p.genre ?? '');
+        setLocationCity(p.locationCity ?? '');
+        setLocationState(p.locationState ?? '');
+        setDailyRateMin(p.dailyRateMin ? String(p.dailyRateMin / 100) : '');
+        setDailyRateMax(p.dailyRateMax ? String(p.dailyRateMax / 100) : '');
+        setImdbUrl(p.imdbUrl ?? '');
+        setInstagramUrl(p.instagramUrl ?? '');
+        setAvatarUri(p.avatarKey ?? undefined);
+      } else if (role === 'company' && data.companyProfile) {
+        const p = data.companyProfile;
+        setCompanyName(p.companyName ?? '');
+        setCompanyType(p.companyType ?? '');
+        setLocationCity(p.locationCity ?? '');
+        setLocationState(p.locationState ?? '');
+        setAddress(p.address ?? '');
+        setWebsite(p.website ?? '');
+        setInstagramUrl(p.instagramUrl ?? '');
+        setBio(p.bio ?? '');
+        setAboutUs(p.aboutUs ?? '');
+        setPanNumber(p.panNumber ?? '');
+        setGstNumber(p.gstNumber ?? '');
+        setIsGstVerified(!!p.isGstVerified);
+        setAvatarUri(p.logoKey ?? undefined);
+      } else if (role === 'vendor' && data.vendorProfile) {
+        const p = data.vendorProfile;
+        setCompanyName(p.companyName ?? '');
+        setVendorType(p.vendorType ?? '');
+        const backendVendorType = (p.vendorType ?? 'equipment') as VendorType;
+        setVendorCategory(BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY[backendVendorType] ?? '');
+        setLocationCity(p.locationCity ?? '');
+        setLocationState(p.locationState ?? '');
+        setAddress(p.address ?? '');
+        setWebsite(p.website ?? '');
+        setInstagramUrl(p.instagramUrl ?? '');
+        setBio(p.bio ?? '');
+        setAboutUs(p.aboutUs ?? '');
+        setAvatarUri(p.logoKey ?? undefined);
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to load profile');
+    } finally {
+      setLoading(false);
+    }
+  }, [role]);
+
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      if (role === 'individual') {
+        await api.patch('/profile/individual', {
+          displayName: displayName.trim(),
+          bio: bio.trim() || null,
+          aboutMe: aboutMe.trim() || null,
+          skills: selectedSkills,
+          genre: genre || null,
+          locationCity: locationCity.trim() || null,
+          locationState: locationState.trim() || null,
+          dailyRateMin: dailyRateMin ? Math.round(parseFloat(dailyRateMin) * 100) : null,
+          dailyRateMax: dailyRateMax ? Math.round(parseFloat(dailyRateMax) * 100) : null,
+          imdbUrl: imdbUrl.trim() || null,
+          instagramUrl: instagramUrl.trim() || null,
+        });
+      } else if (role === 'company') {
+        await api.patch('/profile/company', {
+          companyName: companyName.trim(),
+          companyType: companyType || null,
+          locationCity: locationCity.trim() || null,
+          locationState: locationState.trim() || null,
+          address: address.trim() || null,
+          website: website.trim() || null,
+          instagramUrl: instagramUrl.trim() || null,
+          bio: bio.trim() || null,
+          aboutUs: aboutUs.trim() || null,
+          panNumber: panNumber.trim() || null,
+        });
+      } else if (role === 'vendor') {
+        await api.patch('/profile/vendor', {
+          companyName: companyName.trim(),
+          vendorType: vendorType || null,
+          locationCity: locationCity.trim() || null,
+          locationState: locationState.trim() || null,
+          address: address.trim() || null,
+          website: website.trim() || null,
+          instagramUrl: instagramUrl.trim() || null,
+          bio: bio.trim() || null,
+          aboutUs: aboutUs.trim() || null,
+        });
+      }
+
+      Alert.alert('Success', 'Profile updated successfully', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to save profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePickImage = async () => {
+    try {
+      const ImagePicker = require('expo-image-picker');
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setAvatarUri(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('Error', 'Image picker not available');
+    }
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Avatar / Logo */}
+        <View style={styles.avatarSection}>
+          <TouchableOpacity onPress={handlePickImage}>
+            <Avatar
+              src={avatarUri}
+              name={role === 'individual' ? displayName : companyName}
+              size="lg"
+              style={styles.avatar}
+            />
+            <View style={styles.cameraIcon}>
+              <Ionicons name="camera" size={16} color={Colors.surface} />
+            </View>
+          </TouchableOpacity>
+          <Text style={styles.changePhotoText}>Tap to change photo</Text>
+        </View>
+
+        {/* Individual Form */}
+        {role === 'individual' && (
+          <>
+            <Input
+              label="Display Name"
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Your name"
+            />
+            <Input
+              label="Bio"
+              value={bio}
+              onChangeText={setBio}
+              placeholder="Short bio"
+              multiline
+            />
+            <Input
+              label="About Me"
+              value={aboutMe}
+              onChangeText={setAboutMe}
+              placeholder="Tell us about yourself"
+              multiline
+            />
+            {/* Skills picker (multi-select) */}
+            <View style={styles.pickerContainer}>
+              <Text style={styles.pickerLabel}>Skills</Text>
+              <TouchableOpacity
+                style={styles.pickerButton}
+                onPress={() => setShowSkillsPicker(!showSkillsPicker)}
+              >
+                <Text
+                  style={[
+                    styles.pickerText,
+                    selectedSkills.length ? undefined : styles.pickerPlaceholder,
+                  ]}
+                >
+                  {selectedSkills.length
+                    ? `${selectedSkills.length} selected`
+                    : 'Select skills'}
+                </Text>
+                <Ionicons
+                  name={showSkillsPicker ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+
+              {showSkillsPicker && (
+                <View style={styles.pickerDropdown}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={styles.pickerScroll}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {INDIVIDUAL_SKILL_ROLES.map((opt) => {
+                      const n = normalizeSkill(opt);
+                      const active = selectedSkills.includes(n);
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={[
+                            styles.pickerOptionBtn,
+                            active && styles.pickerOptionSelected,
+                          ]}
+                          onPress={() => {
+                            setSelectedSkills((prev) =>
+                              prev.includes(n)
+                                ? prev.filter((x) => x !== n)
+                                : [...prev, n],
+                            );
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.pickerOption,
+                              active && styles.pickerOptionTextActive,
+                            ]}
+                          >
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
+
+              {selectedSkills.length > 0 && (
+                <View style={styles.skillsChipsRow}>
+                  {selectedSkills.slice(0, 12).map((n) => (
+                    <View key={n} style={styles.skillChip}>
+                      <Text style={styles.skillChipText}>{getSkillDisplay(n)}</Text>
+                    </View>
+                  ))}
+                  {selectedSkills.length > 12 && (
+                    <Text style={styles.moreSkillsText}>+{selectedSkills.length - 12}</Text>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* Genre Picker */}
+            <View style={styles.pickerContainer}>
+              <Text style={styles.pickerLabel}>Genre</Text>
+              <TouchableOpacity
+                style={styles.pickerButton}
+                onPress={() => setShowGenrePicker(!showGenrePicker)}
+              >
+                <Text
+                  style={[
+                    styles.pickerText,
+                    !genre && styles.pickerPlaceholder,
+                  ]}
+                >
+                  {genre || 'Select genre'}
+                </Text>
+                <Ionicons
+                  name={showGenrePicker ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+              {showGenrePicker && (
+                <View style={styles.pickerDropdown}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={styles.pickerScroll}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {INDIVIDUAL_GENRES.map((opt) => (
+                      <TouchableOpacity
+                        key={opt}
+                        style={[
+                          styles.pickerOptionBtn,
+                          opt === genre && styles.pickerOptionSelected,
+                        ]}
+                        onPress={() => {
+                          setGenre(opt);
+                          setShowGenrePicker(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.pickerOption,
+                            opt === genre && styles.pickerOptionTextActive,
+                          ]}
+                        >
+                          {opt}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Input
+                  label="City"
+                  value={locationCity}
+                  onChangeText={setLocationCity}
+                  placeholder="Mumbai"
+                />
+              </View>
+              <View style={styles.gap} />
+              <View style={styles.half}>
+                <Input
+                  label="State"
+                  value={locationState}
+                  onChangeText={setLocationState}
+                  placeholder="Maharashtra"
+                />
+              </View>
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Input
+                  label="Daily Rate Min (INR)"
+                  value={dailyRateMin}
+                  onChangeText={setDailyRateMin}
+                  keyboardType="numeric"
+                  placeholder="5000"
+                />
+              </View>
+              <View style={styles.gap} />
+              <View style={styles.half}>
+                <Input
+                  label="Daily Rate Max (INR)"
+                  value={dailyRateMax}
+                  onChangeText={setDailyRateMax}
+                  keyboardType="numeric"
+                  placeholder="15000"
+                />
+              </View>
+            </View>
+
+            <Input
+              label="IMDb URL"
+              value={imdbUrl}
+              onChangeText={setImdbUrl}
+              placeholder="https://www.imdb.com/name/..."
+              keyboardType="url"
+            />
+            <Input
+              label="Instagram URL"
+              value={instagramUrl}
+              onChangeText={setInstagramUrl}
+              placeholder="https://instagram.com/..."
+              keyboardType="url"
+            />
+          </>
+        )}
+
+        {/* Company Form */}
+        {role === 'company' && (
+          <>
+            <Input
+              label="Company Name"
+              value={companyName}
+              onChangeText={setCompanyName}
+              placeholder="Your company name"
+            />
+
+            <Input
+              label="Email (read-only)"
+              value={authUser?.email ?? ''}
+              onChangeText={() => {}}
+              editable={false}
+            />
+
+            <Input
+              label="Phone (read-only)"
+              value={authUser?.phone ?? ''}
+              onChangeText={() => {}}
+              editable={false}
+              keyboardType="phone-pad"
+            />
+
+            {/* Company Type Picker */}
+            <View style={styles.pickerContainer}>
+              <Text style={styles.pickerLabel}>Company Type</Text>
+              <TouchableOpacity
+                style={styles.pickerButton}
+                onPress={() => setShowCompanyTypePicker(!showCompanyTypePicker)}
+              >
+                <Text
+                  style={[
+                    styles.pickerText,
+                    !companyType && styles.pickerPlaceholder,
+                  ]}
+                >
+                  {companyType || 'Select type'}
+                </Text>
+                <Ionicons
+                  name={showCompanyTypePicker ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+              {showCompanyTypePicker && (
+                <View style={styles.pickerDropdown}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={styles.pickerScroll}
+                    showsVerticalScrollIndicator={true}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {ORGANIZATION_COMPANY_TYPES.map((opt) => (
+                      <TouchableOpacity
+                        key={opt}
+                        style={[
+                          styles.pickerOptionBtn,
+                          opt === companyType && styles.pickerOptionSelected,
+                        ]}
+                        onPress={() => {
+                          setCompanyType(opt);
+                          setShowCompanyTypePicker(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.pickerOption,
+                            opt === companyType && styles.pickerOptionTextActive,
+                          ]}
+                        >
+                          {opt}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Input
+                  label="City"
+                  value={locationCity}
+                  onChangeText={setLocationCity}
+                  placeholder="Mumbai"
+                />
+              </View>
+              <View style={styles.gap} />
+              <View style={styles.half}>
+                <Input
+                  label="State"
+                  value={locationState}
+                  onChangeText={setLocationState}
+                  placeholder="Maharashtra"
+                />
+              </View>
+            </View>
+
+            <Input
+              label="Address"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Office address"
+              multiline
+            />
+            <Input
+              label="Website"
+              value={website}
+              onChangeText={setWebsite}
+              placeholder="https://example.com"
+              keyboardType="url"
+            />
+            <Input
+              label="Instagram URL"
+              value={instagramUrl}
+              onChangeText={setInstagramUrl}
+              placeholder="https://instagram.com/..."
+              keyboardType="url"
+            />
+
+            <Input
+              label="PAN Number"
+              value={panNumber}
+              onChangeText={(t) => setPanNumber(t.toUpperCase())}
+              placeholder="AAAAA1234A"
+              maxLength={10}
+            />
+
+            {!!gstNumber && (
+              <Input
+                label={isGstVerified ? 'GST Number (Verified)' : 'GST Number (read-only)'}
+                value={gstNumber}
+                onChangeText={() => {}}
+                editable={false}
+              />
+            )}
+
+            <Input
+              label="Bio"
+              value={bio}
+              onChangeText={setBio}
+              placeholder="Short bio"
+              multiline
+            />
+            <Input
+              label="About Us"
+              value={aboutUs}
+              onChangeText={setAboutUs}
+              placeholder="Tell us about your company"
+              multiline
+            />
+          </>
+        )}
+
+        {/* Vendor Form */}
+        {role === 'vendor' && (
+          <>
+            <Input
+              label="Company Name"
+              value={companyName}
+              onChangeText={setCompanyName}
+              placeholder="Your company name"
+            />
+
+            {/* Vendor Type Picker */}
+            <View style={styles.pickerContainer}>
+              <Text style={styles.pickerLabel}>Vendor Type</Text>
+              <TouchableOpacity
+                style={styles.pickerButton}
+                onPress={() => setShowVendorTypePicker(!showVendorTypePicker)}
+              >
+                <Text
+                  style={[
+                    styles.pickerText,
+                    !vendorCategory && styles.pickerPlaceholder,
+                  ]}
+                >
+                  {vendorCategory || 'Select category'}
+                </Text>
+                <Ionicons
+                  name={showVendorTypePicker ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+              {showVendorTypePicker && (
+                <View style={styles.pickerDropdown}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={styles.pickerScroll}
+                    showsVerticalScrollIndicator={true}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {VENDOR_CATEGORY_OPTIONS.map((opt) => (
+                      <TouchableOpacity
+                        key={opt}
+                        style={[
+                          styles.pickerOptionBtn,
+                          opt === vendorCategory && styles.pickerOptionSelected,
+                        ]}
+                        onPress={() => {
+                          setVendorCategory(opt);
+                          setVendorType(
+                            VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE[opt] ?? 'equipment',
+                          );
+                          setShowVendorTypePicker(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.pickerOption,
+                            opt === vendorCategory && styles.pickerOptionTextActive,
+                          ]}
+                        >
+                          {opt}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <Input
+                  label="City"
+                  value={locationCity}
+                  onChangeText={setLocationCity}
+                  placeholder="Mumbai"
+                />
+              </View>
+              <View style={styles.gap} />
+              <View style={styles.half}>
+                <Input
+                  label="State"
+                  value={locationState}
+                  onChangeText={setLocationState}
+                  placeholder="Maharashtra"
+                />
+              </View>
+            </View>
+
+            <Input
+              label="Address"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Office address"
+              multiline
+            />
+            <Input
+              label="Website"
+              value={website}
+              onChangeText={setWebsite}
+              placeholder="https://example.com"
+              keyboardType="url"
+            />
+            <Input
+              label="Instagram URL"
+              value={instagramUrl}
+              onChangeText={setInstagramUrl}
+              placeholder="https://instagram.com/..."
+              keyboardType="url"
+            />
+            <Input
+              label="Bio"
+              value={bio}
+              onChangeText={setBio}
+              placeholder="Short bio"
+              multiline
+            />
+            <Input
+              label="About Us"
+              value={aboutUs}
+              onChangeText={setAboutUs}
+              placeholder="Tell us about your company"
+              multiline
+            />
+          </>
+        )}
+
+        <View style={styles.saveSection}>
+          <Button
+            title="Save"
+            onPress={handleSave}
+            icon="checkmark-outline"
+            fullWidth
+            loading={saving}
+            size="lg"
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: Spacing.md,
+  },
+  headerTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+  },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: 40,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarSection: {
+    alignItems: 'center',
+    marginBottom: Spacing.xxl,
+  },
+  avatar: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+  },
+  cameraIcon: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.surface,
+  },
+  changePhotoText: {
+    ...Typography.caption,
+    color: Colors.primary,
+    marginTop: Spacing.sm,
+  },
+  row: {
+    flexDirection: 'row',
+  },
+  half: {
+    flex: 1,
+  },
+  gap: {
+    width: Spacing.md,
+  },
+  pickerContainer: {
+    marginBottom: Spacing.lg,
+  },
+  pickerLabel: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    marginBottom: Spacing.sm,
+  },
+  pickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.surface,
+    minHeight: 48,
+  },
+  pickerText: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  pickerPlaceholder: {
+    color: Colors.textTertiary,
+  },
+  pickerDropdown: {
+    marginTop: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.surface,
+    maxHeight: 200,
+    overflow: 'hidden',
+  },
+  pickerScroll: {
+    // Keeps long lists from painting over the next form fields.
+    maxHeight: 200,
+  },
+  pickerOptionBtn: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  pickerOptionSelected: {
+    backgroundColor: Colors.primaryLight,
+  },
+  pickerOption: {
+    ...Typography.body,
+    color: Colors.text,
+  },
+  pickerOptionTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  skillsChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  skillChip: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadiusFull,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  skillChipText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  moreSkillsText: {
+    ...Typography.captionBold,
+    color: Colors.textTertiary,
+    alignSelf: 'center',
+  },
+  saveSection: {
+    marginTop: Spacing.xl,
+  },
+});

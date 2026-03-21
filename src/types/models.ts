@@ -1,0 +1,369 @@
+// ─── Enums (as union types) ──────────────────────────────────────────────────
+
+export type UserRole = 'individual' | 'company' | 'vendor' | 'admin';
+
+export type VendorType = 'all' | 'equipment' | 'lighting' | 'transport' | 'catering';
+
+export type ProjectStatus = 'draft' | 'open' | 'active' | 'completed' | 'cancelled';
+
+export type BookingStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'locked'
+  | 'cancel_requested'
+  | 'cancelled'
+  | 'expired'
+  | 'completed';
+
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+
+export type MessageType = 'text' | 'image' | 'file' | 'invoice_link';
+
+export type SlotStatus = 'available' | 'booked' | 'blocked' | 'past_work';
+
+export type OtpType = 'registration' | 'login' | 'password_reset';
+
+// ─── Auth ────────────────────────────────────────────────────────────────────
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+}
+
+// ─── User ────────────────────────────────────────────────────────────────────
+
+export interface User {
+  id: string;
+  mainUserId?: string | null;
+  email: string;
+  phone: string;
+  role: UserRole;
+  isVerified: boolean;
+  isActive: boolean;
+  fcmToken?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+  individualProfile?: IndividualProfile | null;
+  companyProfile?: CompanyProfile | null;
+  vendorProfile?: VendorProfile | null;
+}
+
+// ─── Profiles ────────────────────────────────────────────────────────────────
+
+export interface IndividualProfile {
+  id: string;
+  userId: string;
+  displayName: string;
+  bio?: string | null;
+  aboutMe?: string | null;
+  skills: string[];
+  genre?: string | null;
+  locationCity?: string | null;
+  locationState?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  dailyRateMin?: number | null;
+  dailyRateMax?: number | null;
+  avatarKey?: string | null;
+  showreelKey?: string | null;
+  imdbUrl?: string | null;
+  instagramUrl?: string | null;
+  profileScore: number;
+  isAvailable: boolean;
+  panNumber?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  ifscCode?: string | null;
+  bankName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyProfile {
+  id: string;
+  userId: string;
+  companyName: string;
+  gstNumber?: string | null;
+  panNumber?: string | null;
+  companyType?: string | null;
+  website?: string | null;
+  instagramUrl?: string | null;
+  address?: string | null;
+  locationCity?: string | null;
+  locationState?: string | null;
+  bio?: string | null;
+  aboutUs?: string | null;
+  logoKey?: string | null;
+  isGstVerified: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VendorProfile {
+  id: string;
+  userId: string;
+  companyName: string;
+  vendorType: VendorType;
+  gstNumber?: string | null;
+  isGstVerified: boolean;
+  website?: string | null;
+  instagramUrl?: string | null;
+  logoKey?: string | null;
+  address?: string | null;
+  locationCity?: string | null;
+  locationState?: string | null;
+  bio?: string | null;
+  aboutUs?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ─── Projects ────────────────────────────────────────────────────────────────
+
+export interface Project {
+  id: string;
+  companyUserId: string;
+  title: string;
+  productionHouseName?: string | null;
+  description?: string | null;
+  startDate: string;
+  endDate: string;
+  deliveryDate?: string | null;
+  shootDates: string[];
+  shootLocations: string[];
+  locationCity?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  status: ProjectStatus;
+  createdAt: string;
+  updatedAt: string;
+  roles?: ProjectRole[];
+  bookings?: BookingRequest[];
+}
+
+export interface ProjectRole {
+  id: string;
+  projectId: string;
+  roleName: string;
+  qty: number;
+  rateMin?: number | null;
+  rateMax?: number | null;
+  createdAt: string;
+}
+
+// ─── Bookings ────────────────────────────────────────────────────────────────
+
+export interface BookingRequest {
+  id: string;
+  projectId: string;
+  requesterUserId: string;
+  targetUserId: string;
+  projectRoleId?: string | null;
+  vendorEquipmentId?: string | null;
+  status: BookingStatus;
+  rateOffered?: number | null;
+  message?: string | null;
+  shootDates: string[];
+  shootLocations: string[];
+  lockedAt?: string | null;
+  respondedAt?: string | null;
+  expiresAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  cancelledByUserId?: string | null;
+  cancelReason?: string | null;
+  cancelledAt?: string | null;
+  cancelRequestReason?: string | null;
+  cancelRequestedAt?: string | null;
+  counterRate?: number | null;
+  counterMessage?: string | null;
+  counterAt?: string | null;
+  // Relations (populated by API)
+  project?: Project;
+  requester?: User;
+  target?: User;
+  projectRole?: ProjectRole | null;
+  vendorEquipment?: VendorEquipment | null;
+}
+
+// ─── Chat & Messaging ───────────────────────────────────────────────────────
+
+export interface Conversation {
+  id: string;
+  projectId: string;
+  participantA: string;
+  participantB: string;
+  lastMessageAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  // Relations (populated by API)
+  project?: Project;
+  participantAUser?: User;
+  participantBUser?: User;
+  messages?: Message[];
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  type: MessageType;
+  content?: string | null;
+  mediaKey?: string | null;
+  isRead: boolean;
+  isPinned: boolean;
+  deletedAt?: string | null;
+  forwardedFromId?: string | null;
+  replyToId?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+  // Relations
+  sender?: User;
+  replyTo?: Message | null;
+}
+
+/** Flattened chat message for UI rendering. */
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  type: MessageType;
+  content?: string | null;
+  mediaKey?: string | null;
+  isRead: boolean;
+  isPinned: boolean;
+  replyTo?: { id: string; content?: string | null; senderName: string } | null;
+  createdAt: string;
+  isMine: boolean;
+}
+
+// ─── Invoices ────────────────────────────────────────────────────────────────
+
+export interface Invoice {
+  id: string;
+  projectId: string;
+  issuerUserId: string;
+  recipientUserId: string;
+  invoiceNumber: string;
+  amount: number;
+  gstAmount: number;
+  totalAmount: number;
+  currency: string;
+  status: InvoiceStatus;
+  dueDate?: string | null;
+  pdfKey?: string | null;
+  razorpayOrderId?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  // Relations
+  project?: Project;
+  issuer?: User;
+  recipient?: User;
+  lineItems?: InvoiceLineItem[];
+}
+
+export interface InvoiceLineItem {
+  id: string;
+  invoiceId: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+}
+
+// ─── Equipment ───────────────────────────────────────────────────────────────
+
+export interface VendorEquipment {
+  id: string;
+  vendorUserId: string;
+  name: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  currentCity?: string | null;
+  dailyRateMin?: number | null;
+  dailyRateMax?: number | null;
+  createdAt: string;
+  updatedAt: string;
+  availabilities?: VendorEquipmentAvailability[];
+}
+
+export interface VendorEquipmentAvailability {
+  id: string;
+  equipmentId: string;
+  locationCity: string;
+  availableFrom: string;
+  availableTo: string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ─── Availability ────────────────────────────────────────────────────────────
+
+export interface AvailabilitySlot {
+  id: string;
+  userId: string;
+  date: string;
+  status: SlotStatus;
+  notes?: string | null;
+  createdAt: string;
+}
+
+// ─── Notifications ───────────────────────────────────────────────────────────
+
+export interface Notification {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  body?: string | null;
+  data?: Record<string, unknown> | null;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+// ─── Reviews ─────────────────────────────────────────────────────────────────
+
+export interface Review {
+  id: string;
+  bookingId: string;
+  reviewerUserId: string;
+  revieweeUserId: string;
+  rating: number;
+  text?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reviewer?: User;
+  reviewee?: User;
+}
+
+// ─── Portfolio ───────────────────────────────────────────────────────────────
+
+export interface PortfolioItem {
+  id: string;
+  userId: string;
+  title: string;
+  imageKey: string;
+  category?: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ─── Contracts ───────────────────────────────────────────────────────────────
+
+export interface Contract {
+  id: string;
+  bookingId: string;
+  fileKey: string;
+  fileName: string;
+  signedByA: boolean;
+  signedByB: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

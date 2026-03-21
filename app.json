@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Claapo",
+    "slug": "claapo-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#3B5BDB"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.claapo.mobile"
+    },
+    "android": {
+      "package": "com.claapo.mobile",
+      "usesCleartextTraffic": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#3B5BDB",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "apiBaseUrl": "http://192.168.31.170:3000/v1",
+      "eas": {
+        "projectId": "e6dc0cf6-aabd-46b1-9585-7e1c36b549a8"
+      }
+    },
+    "owner": "freeedu"
+  }
+}

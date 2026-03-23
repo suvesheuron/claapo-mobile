@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import EmptyState from '../../components/ui/EmptyState';
@@ -53,9 +54,12 @@ export default function InvoicesListScreen({ navigation }: any) {
     }
   }, []);
 
-  useEffect(() => {
-    fetchInvoices();
-  }, [fetchInvoices]);
+  // Refetch whenever this screen comes back into focus (e.g. after creating an invoice).
+  useFocusEffect(
+    useCallback(() => {
+      fetchInvoices();
+    }, [fetchInvoices]),
+  );
 
   const filtered =
     activeTab === 'all'

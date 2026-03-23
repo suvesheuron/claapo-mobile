@@ -7,6 +7,8 @@ import {
   Alert,
   StyleSheet,
   Platform,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,10 +17,12 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { createInvoice } from '../../api/endpoints/invoices';
-import { getProjects } from '../../api/endpoints/projects';
+import { getIncomingBookings } from '../../api/endpoints/bookings';
+import { getProjectDetail } from '../../api/endpoints/projects';
 import { formatPaise } from '../../utils/currency';
 import type { Project } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useAuthStore } from '../../stores/authStore';
 
 interface LineItem {
   key: string;
@@ -53,12 +57,27 @@ export default function CreateInvoiceScreen({ navigation }: any) {
   const [duePickerVisible, setDuePickerVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [projectsLoading, setProjectsLoading] = useState(true);
+  const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
     (async () => {
       try {
-        const data = await getProjects();
-        setProjects(data);
+        // Individual/Vendor can not access GET /projects (company-only).
+        // Instead, build selectable projects from bookings where they are accepted/locked.
+        const bookings = await getIncomingBookings();
+        const acceptedOrLocked = (bookings ?? []).filter(
+          (b) => b.status === 'accepted' || b.status === 'locked',
+        );
+
+        const seen = new Set<string>();
+        const uniqueProjects: Project[] = [];
+        for (const b of acceptedOrLocked) {
+          const p = b.project;
+          if (!p?.id || seen.has(p.id)) continue;
+          seen.add(p.id);
+          uniqueProjects.push(p as Project);
+        }
+        setProjects(uniqueProjects);
       } catch {
         // silently fail
       } finally {
@@ -105,6 +124,22 @@ export default function CreateInvoiceScreen({ navigation }: any) {
       return;
     }
 
+    let recipientUserId: string | undefined = selectedProject?.companyUserId;
+    // Fallback: incoming booking project might not contain companyUserId, so fetch full project.
+    if (!recipientUserId) {
+      try {
+        const freshProject = await getProjectDetail(selectedProjectId);
+        recipientUserId = freshProject?.companyUserId;
+      } catch {
+        // handled below
+      }
+    }
+
+    if (!recipientUserId) {
+      Alert.alert('Error', 'Project recipient is missing. Please reselect the project.');
+      return;
+    }
+
     const validItems = lineItems.filter(
       (item) =>
         item.description.trim() &&
@@ -135,6 +170,7 @@ export default function CreateInvoiceScreen({ navigation }: any) {
     try {
       await createInvoice({
         projectId: selectedProjectId,
+        recipientUserId,
         lineItems: validItems.map((item) => ({
           description: item.description.trim(),
           quantity: parseFloat(item.quantity),
@@ -190,36 +226,55 @@ export default function CreateInvoiceScreen({ navigation }: any) {
             />
           </TouchableOpacity>
           {showProjectPicker && (
-            <View style={styles.pickerDropdown}>
-              {projectsLoading ? (
-                <Text style={styles.pickerOption}>Loading...</Text>
-              ) : projects.length === 0 ? (
-                <Text style={styles.pickerOption}>No projects available</Text>
-              ) : (
-                projects.map((p) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={[
-                      styles.pickerOptionBtn,
-                      p.id === selectedProjectId && styles.pickerOptionSelected,
-                    ]}
-                    onPress={() => {
-                      setSelectedProjectId(p.id);
-                      setShowProjectPicker(false);
-                    }}
+            <Modal
+              transparent
+              visible={showProjectPicker}
+              animationType="fade"
+              onRequestClose={() => setShowProjectPicker(false)}
+            >
+              <Pressable
+                style={styles.pickerModalBackdrop}
+                onPress={() => setShowProjectPicker(false)}
+              >
+                <Pressable style={styles.pickerModalCard}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator
+                    style={styles.pickerModalScroll}
+                    keyboardShouldPersistTaps="handled"
                   >
-                    <Text
-                      style={[
-                        styles.pickerOption,
-                        p.id === selectedProjectId && styles.pickerOptionTextActive,
-                      ]}
-                    >
-                      {p.title}
-                    </Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </View>
+                    {projectsLoading ? (
+                      <Text style={styles.pickerOption}>Loading...</Text>
+                    ) : projects.length === 0 ? (
+                      <Text style={styles.pickerOption}>No projects available</Text>
+                    ) : (
+                      projects.map((p) => (
+                        <TouchableOpacity
+                          key={p.id}
+                          style={[
+                            styles.pickerOptionBtn,
+                            p.id === selectedProjectId && styles.pickerOptionSelected,
+                          ]}
+                          onPress={() => {
+                            setSelectedProjectId(p.id);
+                            setShowProjectPicker(false);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.pickerOption,
+                              p.id === selectedProjectId && styles.pickerOptionTextActive,
+                            ]}
+                          >
+                            {p.title}
+                          </Text>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </ScrollView>
+                </Pressable>
+              </Pressable>
+            </Modal>
           )}
         </Card>
 
@@ -404,6 +459,24 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.borderRadius,
     backgroundColor: Colors.surface,
     maxHeight: 200,
+  },
+  pickerModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: Spacing.screenPadding,
+  },
+  pickerModalCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.md,
+    maxHeight: 420,
+    width: '100%',
+    alignSelf: 'stretch',
+    overflow: 'hidden',
+  },
+  pickerModalScroll: {
+    maxHeight: 360,
   },
   pickerOptionBtn: {
     paddingHorizontal: Spacing.lg,

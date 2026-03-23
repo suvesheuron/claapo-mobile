@@ -7,13 +7,22 @@ import {
   ActivityIndicator,
   Alert,
   StyleSheet,
+  Linking,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
-import { getInvoiceDetail, sendInvoice, cancelInvoice, markAsPaid } from '../../api/endpoints/invoices';
+import {
+  getInvoiceDetail,
+  sendInvoice,
+  cancelInvoice,
+  markAsPaid,
+  getInvoiceAttachmentUploadUrl,
+  addInvoiceAttachment,
+} from '../../api/endpoints/invoices';
 import { formatPaise } from '../../utils/currency';
 import { useAuthStore } from '../../stores/authStore';
 import type { Invoice, InvoiceStatus } from '../../types/models';
@@ -33,6 +42,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(!!invoiceId);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
 
   const fetchInvoice = useCallback(async () => {
     if (!invoiceId) return;
@@ -65,8 +75,8 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         onPress: async () => {
           setActionLoading(true);
           try {
-            const updated = await sendInvoice(invoiceId);
-            setInvoice(updated);
+            await sendInvoice(invoiceId);
+            await fetchInvoice();
           } catch (err: any) {
             Alert.alert('Error', err?.message ?? 'Failed to send invoice');
           } finally {
@@ -85,8 +95,8 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         onPress: async () => {
           setActionLoading(true);
           try {
-            const updated = await markAsPaid(invoiceId);
-            setInvoice(updated);
+            await markAsPaid(invoiceId);
+            await fetchInvoice();
           } catch (err: any) {
             Alert.alert('Error', err?.message ?? 'Failed to mark as paid');
           } finally {
@@ -106,8 +116,8 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         onPress: async () => {
           setActionLoading(true);
           try {
-            const updated = await cancelInvoice(invoiceId);
-            setInvoice(updated);
+            await cancelInvoice(invoiceId);
+            await fetchInvoice();
           } catch (err: any) {
             Alert.alert('Error', err?.message ?? 'Failed to cancel invoice');
           } finally {
@@ -116,6 +126,77 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         },
       },
     ]);
+  };
+
+  const handleAddAttachment = async () => {
+    if (!invoiceId) return;
+    if (attachmentLoading) return;
+
+    const isIssuerNow = user?.id === invoice?.issuerUserId;
+    const canAddAttachments =
+      (user?.role === 'individual' || user?.role === 'vendor') &&
+      isIssuerNow &&
+      (invoice?.status === 'draft' || invoice?.status === 'sent');
+
+    if (!canAddAttachments) {
+      Alert.alert('Not allowed', 'Only the invoice issuer can add attachments for draft/sent invoices.');
+      return;
+    }
+
+    try {
+      setAttachmentLoading(true);
+
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Please allow access to your photo library.');
+        return;
+      }
+
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsMultipleSelection: false,
+        quality: 0.85,
+      });
+
+      if (picked.canceled) return;
+      const asset = picked.assets?.[0];
+      if (!asset?.uri) {
+        Alert.alert('Error', 'No image selected.');
+        return;
+      }
+
+      const mimeType = asset.mimeType ?? 'image/jpeg';
+      const fileName =
+        asset.fileName ?? `invoice-${invoiceId}-${Date.now()}.jpg`;
+
+      // Convert local file URI -> Blob for both upload and size.
+      const fileResp = await fetch(asset.uri);
+      const blob = await fileResp.blob();
+      const size = blob.size;
+
+      const { uploadUrl, key } = await getInvoiceAttachmentUploadUrl(invoiceId, mimeType);
+
+      await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': mimeType,
+        },
+        body: blob,
+      });
+
+      await addInvoiceAttachment(invoiceId, {
+        fileKey: key,
+        fileName,
+        mimeType,
+        size,
+      });
+
+      await fetchInvoice();
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to upload attachment');
+    } finally {
+      setAttachmentLoading(false);
+    }
   };
 
   const getDisplayName = (u: any): string => {
@@ -148,7 +229,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
 
   const colors = statusColors[invoice.status];
   const isIssuer = user?.id === invoice.issuerUserId;
-  const isRecipient = user?.id === invoice.recipientUserId;
+  const canMarkPaid = user?.role === 'company' && invoice.status === 'sent';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -210,11 +291,79 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
 
         {/* Project */}
         {invoice.project && (
-          <Card style={styles.section}>
-            <Text style={styles.sectionLabel}>Project</Text>
-            <Text style={styles.projectTitle}>{invoice.project.title}</Text>
-          </Card>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              const projectId = invoice.project?.id ?? invoice.projectId;
+              if (!projectId) return;
+
+              if (user?.role === 'company') {
+                navigation.navigate('Projects', {
+                  screen: 'ProjectDetail',
+                  params: { projectId, project: invoice.project },
+                });
+              } else {
+                // Non-company users can access project detail via their Home stack.
+                navigation.navigate('Home', {
+                  screen: 'ProjectDetail',
+                  params: { projectId, project: invoice.project },
+                });
+              }
+            }}
+          >
+            <Card style={styles.section}>
+              <Text style={styles.sectionLabel}>Project</Text>
+              <Text style={styles.projectTitle}>{invoice.project.title}</Text>
+            </Card>
+          </TouchableOpacity>
         )}
+
+        {/* Attachments */}
+        <Card style={styles.section}>
+          <Text style={styles.sectionLabel}>Attachments</Text>
+
+          {(invoice.attachments ?? []).length === 0 ? (
+            <Text style={styles.emptyText}>No attachments</Text>
+          ) : (
+            <View>
+              {(invoice.attachments ?? []).map((a) => (
+                <TouchableOpacity
+                  key={a.id}
+                  style={styles.attachmentRow}
+                  onPress={() => {
+                    if (a.downloadUrl) {
+                      Linking.openURL(a.downloadUrl).catch(() => {});
+                    } else {
+                      Alert.alert('Unavailable', 'Attachment download url not available.');
+                    }
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="document-text-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.attachmentName} numberOfLines={1}>
+                    {a.fileName}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {(
+            user?.role === 'individual' ||
+            user?.role === 'vendor'
+          ) && isIssuer && (invoice.status === 'draft' || invoice.status === 'sent') && (
+            <View style={styles.attachmentButtonWrap}>
+              <Button
+                title={attachmentLoading ? 'Uploading...' : 'Add Attachment'}
+                onPress={handleAddAttachment}
+                icon="add-circle-outline"
+                loading={attachmentLoading}
+                fullWidth
+                variant="outline"
+              />
+            </View>
+          )}
+        </Card>
 
         {/* Line Items */}
         <Card style={styles.section}>
@@ -282,7 +431,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               />
             </>
           )}
-          {invoice.status === 'sent' && isRecipient && (
+          {canMarkPaid && (
             <Button
               title="Mark as Paid"
               onPress={handleMarkPaid}
@@ -467,5 +616,26 @@ const styles = StyleSheet.create({
   },
   actionSpacer: {
     height: Spacing.md,
+  },
+  emptyText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  attachmentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  attachmentName: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+    ...Typography.body,
+    color: Colors.text,
+  },
+  attachmentButtonWrap: {
+    marginTop: Spacing.md,
   },
 });

@@ -23,6 +23,7 @@ import OtherUserProfileScreen from '../screens/profile/OtherUserProfileScreen';
 import AvailabilityScreen from '../screens/availability/AvailabilityScreen';
 import OngoingProjectsScreen from '../screens/projects/OngoingProjectsScreen';
 import PastProjectsScreen from '../screens/projects/PastProjectsScreen';
+import ProjectDetailScreen from '../screens/projects/ProjectDetailScreen';
 
 // Stack navigators for each tab
 const HomeStack = createNativeStackNavigator();
@@ -35,6 +36,7 @@ function HomeStackScreen() {
       <HomeStack.Screen name="Availability" component={AvailabilityScreen} />
       <HomeStack.Screen name="OngoingProjects" component={OngoingProjectsScreen} />
       <HomeStack.Screen name="PastProjects" component={PastProjectsScreen} />
+      <HomeStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
     </HomeStack.Navigator>
   );
 }

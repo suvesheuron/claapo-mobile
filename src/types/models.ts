@@ -265,6 +265,7 @@ export interface Invoice {
   issuer?: User;
   recipient?: User;
   lineItems?: InvoiceLineItem[];
+  attachments?: InvoiceAttachment[];
 }
 
 export interface InvoiceLineItem {
@@ -274,6 +275,15 @@ export interface InvoiceLineItem {
   quantity: number;
   unitPrice: number;
   amount: number;
+}
+
+export interface InvoiceAttachment {
+  id: string;
+  fileKey?: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  downloadUrl?: string | null;
 }
 
 // ─── Equipment ───────────────────────────────────────────────────────────────

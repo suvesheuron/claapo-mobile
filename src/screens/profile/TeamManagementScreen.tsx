@@ -88,6 +88,9 @@ export default function TeamManagementScreen() {
   const [transferError, setTransferError] = useState<string | null>(null);
   const [showTransfer, setShowTransfer] = useState(false);
 
+  const [viewingUser, setViewingUser] = useState<SubUser | null>(null);
+  const [showViewModal, setShowViewModal] = useState(false);
+
   const isMainOnlyRestriction = useMemo(() => {
     return (usersError?.toLowerCase().includes('main') ?? false) as boolean;
   }, [usersError]);
@@ -118,6 +121,16 @@ export default function TeamManagementScreen() {
     setTransferringUser(null);
     setTargetMainUserId('');
     setTransferError(null);
+  }, []);
+
+  const resetView = useCallback(() => {
+    setViewingUser(null);
+    setShowViewModal(false);
+  }, []);
+
+  const viewSubUser = useCallback((u: SubUser) => {
+    setViewingUser(u);
+    setShowViewModal(true);
   }, []);
 
   const fetchAll = useCallback(async () => {
@@ -384,70 +397,84 @@ export default function TeamManagementScreen() {
           <View style={styles.list}>
             {subUsers.map((u) => (
               <Card key={u.id} style={styles.subUserCard} glass={false}>
-                <View style={styles.subUserRow}>
-                  <Avatar
-                    src={undefined}
-                    name={u.email}
-                    size="md"
-                    style={styles.subUserAvatar}
-                  />
-                  <View style={styles.subUserMain}>
-                    <View style={styles.subUserTopRow}>
-                      <Text style={styles.subUserEmail} numberOfLines={1}>
-                        {u.email}
-                      </Text>
-                      <View style={styles.badgeWrap}>
-                        <Badge
-                          text={u.isActive ? 'Active' : 'Inactive'}
-                          variant={u.isActive ? 'success' : 'neutral'}
-                          size="sm"
-                        />
+                <TouchableOpacity
+                  style={styles.subUserCardTouchable}
+                  onPress={() => viewSubUser(u)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.subUserRow}>
+                    <Avatar
+                      src={undefined}
+                      name={u.email}
+                      size="md"
+                      style={styles.subUserAvatar}
+                    />
+                    <View style={styles.subUserMain}>
+                      <View style={styles.subUserTopRow}>
+                        <Text style={styles.subUserEmail} numberOfLines={1}>
+                          {u.email}
+                        </Text>
+                        <View style={styles.badgeWrap}>
+                          <Badge
+                            text={u.isActive ? 'Active' : 'Inactive'}
+                            variant={u.isActive ? 'success' : 'neutral'}
+                            size="sm"
+                          />
+                        </View>
                       </View>
+                      <Text style={styles.subUserPhone} numberOfLines={1}>
+                        {u.phone}
+                      </Text>
+                      {u.assignedProjects && u.assignedProjects.length > 0 && (
+                        <Text style={styles.subUserProjects} numberOfLines={1}>
+                          {u.assignedProjects.length} project(s) assigned
+                        </Text>
+                      )}
                     </View>
-                    <Text style={styles.subUserPhone} numberOfLines={1}>
-                      {u.phone}
-                    </Text>
+                    <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
                   </View>
+                </TouchableOpacity>
 
-                  <View style={styles.subUserActions}>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.actionBtnOutline]}
-                      onPress={() => openAssign(u)}
-                      disabled={!canManageTeam}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="add" size={16} color={Colors.primary} />
-                      <Text style={[styles.actionBtnText, { color: Colors.primary }]}>
-                        Assign
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.actionBtnAmber]}
-                      onPress={() => openTransfer(u)}
-                      disabled={!canManageTeam}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name="swap-horizontal-outline"
-                        size={16}
-                        color={Colors.warning}
-                      />
-                      <Text style={[styles.actionBtnText, { color: Colors.warning }]}>
-                        Transfer
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.actionBtnDanger]}
-                      onPress={() => onRemove(u)}
-                      disabled={!canManageTeam}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={Colors.error} />
-                      <Text style={[styles.actionBtnText, { color: Colors.error }]}>
-                        Remove
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
+                <View style={styles.subUserActionsDivider} />
+
+                <View style={styles.subUserActions}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnOutline]}
+                    onPress={() => openAssign(u)}
+                    disabled={!canManageTeam}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="add" size={16} color={Colors.primary} />
+                    <Text style={[styles.actionBtnText, { color: Colors.primary }]}>
+                      Assign
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnAmber]}
+                    onPress={() => openTransfer(u)}
+                    disabled={!canManageTeam}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name="swap-horizontal-outline"
+                      size={16}
+                      color={Colors.warning}
+                    />
+                    <Text style={[styles.actionBtnText, { color: Colors.warning }]}>
+                      Transfer
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnDanger]}
+                    onPress={() => onRemove(u)}
+                    disabled={!canManageTeam}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                    <Text style={[styles.actionBtnText, { color: Colors.error }]}>
+                      Remove
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </Card>
             ))}
@@ -776,6 +803,111 @@ export default function TeamManagementScreen() {
           </View>
         </SafeAreaView>
       </Modal>
+
+      {/* ── View Sub-user Details ─────────────────────────────────────────── */}
+      <Modal
+        visible={showViewModal}
+        animationType="slide"
+        onRequestClose={() => {
+          setShowViewModal(false);
+          resetView();
+        }}
+        presentationStyle="pageSheet"
+      >
+        <SafeAreaView style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity
+              onPress={() => {
+                setShowViewModal(false);
+                resetView();
+              }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color={Colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Sub-User Details</Text>
+            <View style={{ width: 24 }} />
+          </View>
+
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            {viewingUser && (
+              <>
+                <View style={styles.viewUserHeader}>
+                  <Avatar name={viewingUser.email} size="lg" />
+                  <View style={styles.viewUserInfo}>
+                    <Text style={styles.viewUserName} numberOfLines={1}>
+                      {viewingUser.email}
+                    </Text>
+                    <Badge
+                      text={viewingUser.isActive ? 'Active' : 'Inactive'}
+                      variant={viewingUser.isActive ? 'success' : 'neutral'}
+                      size="sm"
+                    />
+                  </View>
+                </View>
+
+                <Card style={styles.viewSection} glass={false}>
+                  <Text style={styles.viewSectionLabel}>Contact Information</Text>
+                  <View style={styles.viewRow}>
+                    <Ionicons name="mail-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.viewRowText}>{viewingUser.email}</Text>
+                  </View>
+                  <View style={styles.viewRow}>
+                    <Ionicons name="call-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.viewRowText}>{viewingUser.phone}</Text>
+                  </View>
+                  <View style={styles.viewRow}>
+                    <Ionicons name="calendar-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.viewRowText}>
+                      Joined {new Date(viewingUser.createdAt).toLocaleDateString('en-IN', {
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </Text>
+                  </View>
+                </Card>
+
+                <Card style={styles.viewSection} glass={false}>
+                  <Text style={styles.viewSectionLabel}>Assigned Projects</Text>
+                  {viewingUser.assignedProjects && viewingUser.assignedProjects.length > 0 ? (
+                    <View style={styles.projectList}>
+                      {viewingUser.assignedProjects.map((proj) => (
+                        <View key={proj.id} style={styles.projectItem}>
+                          <Ionicons name="folder-outline" size={16} color={Colors.primary} />
+                          <Text style={styles.projectItemText} numberOfLines={1}>
+                            {proj.title}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.noProjectsView}>
+                      <Ionicons name="folder-open-outline" size={32} color={Colors.textTertiary} />
+                      <Text style={styles.noProjectsText}>No projects assigned yet</Text>
+                      <Text style={styles.noProjectsSubtext}>
+                        Assign projects to this sub-user to give them access
+                      </Text>
+                    </View>
+                  )}
+                </Card>
+
+                <View style={styles.viewActions}>
+                  <Button
+                    title="Assign Project"
+                    onPress={() => {
+                      setShowViewModal(false);
+                      openAssign(viewingUser);
+                    }}
+                    icon="add-circle-outline"
+                    fullWidth
+                    disabled={!canManageTeam}
+                  />
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -865,6 +997,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     borderColor: Colors.border,
   },
+  subUserCardTouchable: {
+    borderRadius: Spacing.borderRadiusLg,
+  },
   subUserRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -888,6 +1023,11 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
     marginTop: 2,
+  },
+  subUserActionsDivider: {
+    height: 1,
+    backgroundColor: Colors.borderLight,
+    marginVertical: Spacing.md,
   },
   subUserActions: {
     width: 190,
@@ -991,5 +1131,76 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   userPillText: { ...Typography.body, color: Colors.text, flex: 1, fontWeight: '700' },
+  subUserProjects: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: 2,
+  },
+  viewUserHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+  },
+  viewUserInfo: { flex: 1 },
+  viewUserName: { ...Typography.h3, color: Colors.text, fontWeight: '700' },
+  viewSection: {
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+    borderColor: Colors.border,
+  },
+  viewSectionLabel: {
+    ...Typography.captionBold,
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: Spacing.md,
+  },
+  viewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  viewRowText: {
+    ...Typography.body,
+    color: Colors.text,
+    marginLeft: Spacing.md,
+    flex: 1,
+  },
+  projectList: {
+    gap: Spacing.sm,
+  },
+  projectItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  projectItemText: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  noProjectsView: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  noProjectsText: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    marginTop: Spacing.md,
+  },
+  noProjectsSubtext: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
+    paddingHorizontal: Spacing.lg,
+  },
+  viewActions: {
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.xl,
+  },
 });
 

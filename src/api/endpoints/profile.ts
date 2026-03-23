@@ -53,11 +53,18 @@ export interface SubUser {
   phone: string;
   isActive: boolean;
   createdAt: string;
+  assignedProjects?: Array<{ id: string; title: string }>;
 }
 
 export async function listSubUsers(): Promise<SubUser[]> {
   const res = await api.get<any>('/profile/sub-users/list');
-  if (res?.items && Array.isArray(res.items)) return res.items as SubUser[];
+  if (res?.items && Array.isArray(res.items)) {
+    // Backend now returns assignedProjects
+    return res.items.map((item: any) => ({
+      ...item,
+      assignedProjects: item.assignedProjects ?? [],
+    })) as SubUser[];
+  }
   if (Array.isArray(res)) return res as SubUser[];
   return [] as SubUser[];
 }

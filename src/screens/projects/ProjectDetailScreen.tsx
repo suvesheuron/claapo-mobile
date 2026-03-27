@@ -23,7 +23,7 @@ import Badge from '../../components/ui/Badge';
 import Avatar from '../../components/ui/Avatar';
 import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
-import { getOutgoingBookings, lockBooking, cancelBooking } from '../../api/endpoints/bookings';
+import { getOutgoingBookings, lockBooking, lockAllProjectBookings, cancelBooking } from '../../api/endpoints/bookings';
 import type { BookingRequest } from '../../types/models';
 
 function formatDate(dateStr: string): string {
@@ -157,8 +157,8 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       : project.locationCity || '--';
 
   const budgetStr =
-    project.budgetMin || project.budgetMax
-      ? `${formatPaise(project.budgetMin)} - ${formatPaise(project.budgetMax)}`
+    project.budget
+      ? formatPaise(project.budget)
       : '--';
 
   const crewBookings = outgoingBookings.filter(
@@ -225,15 +225,13 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     }
     setLockingAll(true);
     try {
-      await Promise.all(
-        accepted.map((b) =>
-          lockBooking(b.id, {
-            shootDates: project.shootDates,
-            shootLocations: project.shootLocations,
-          }),
-        ),
-      );
+      // Use the new lock-all endpoint
+      await lockAllProjectBookings(projectId, {
+        shootDates: project.shootDates,
+        shootLocations: project.shootLocations,
+      });
       await fetchOutgoing();
+      Alert.alert('Success', `Locked ${accepted.length} booking(s)`);
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Could not lock bookings.');
     } finally {

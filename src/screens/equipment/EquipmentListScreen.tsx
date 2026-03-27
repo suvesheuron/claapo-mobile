@@ -138,19 +138,29 @@ export default function EquipmentListScreen({ navigation }: any) {
                 <Text style={styles.metaText}>{item.currentCity}</Text>
               </View>
             )}
-            {(item.dailyRateMin || item.dailyRateMax) && (
+            {item.dailyBudget && (
               <View style={styles.metaItem}>
                 <Ionicons name="cash-outline" size={14} color={Colors.textTertiary} />
                 <Text style={styles.metaText}>
-                  {item.dailyRateMin && item.dailyRateMax
-                    ? `${formatPaise(item.dailyRateMin)} - ${formatPaise(item.dailyRateMax)}`
-                    : formatPaise(item.dailyRateMin ?? item.dailyRateMax)}
+                  ₹{(item.dailyBudget / 100).toLocaleString('en-IN')}/day
                 </Text>
               </View>
             )}
           </View>
         </View>
       </TouchableOpacity>
+      <View style={styles.actionsRow}>
+        <TouchableOpacity
+          style={styles.locationActionBtn}
+          activeOpacity={0.8}
+          onPress={() =>
+            navigation.navigate('AddEditEquipment', { equipmentId: item.id, equipment: item })
+          }
+        >
+          <Ionicons name="location-outline" size={14} color={Colors.primary} />
+          <Text style={styles.locationActionText}>Update Location</Text>
+        </TouchableOpacity>
+      </View>
     </Card>
   );
 
@@ -289,5 +299,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadows.lg,
+  },
+  actionsRow: {
+    marginTop: Spacing.sm,
+    flexDirection: 'row',
+  },
+  locationActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  locationActionText: {
+    ...Typography.small,
+    color: Colors.primary,
+    fontWeight: '600',
   },
 });

@@ -168,15 +168,11 @@ export default function ProfileViewScreen({ navigation }: any) {
                   </Text>
                 </View>
               )}
-              {(ind.dailyRateMin || ind.dailyRateMax) && (
+              {ind.dailyBudget && (
                 <View style={styles.detailRow}>
                   <Ionicons name="cash-outline" size={18} color={Colors.textTertiary} />
                   <Text style={styles.detailText}>
-                    {ind.dailyRateMin && ind.dailyRateMax
-                      ? `${(ind.dailyRateMin / 100).toLocaleString('en-IN')} - ${(ind.dailyRateMax / 100).toLocaleString('en-IN')} / day`
-                      : ind.dailyRateMin
-                        ? `From ${(ind.dailyRateMin / 100).toLocaleString('en-IN')} / day`
-                        : `Up to ${((ind.dailyRateMax ?? 0) / 100).toLocaleString('en-IN')} / day`}
+                    Daily Budget: ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
                   </Text>
                 </View>
               )}

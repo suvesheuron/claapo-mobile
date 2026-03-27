@@ -1186,11 +1186,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xl,
   },
-  noProjectsText: {
-    ...Typography.captionBold,
-    color: Colors.textSecondary,
-    marginTop: Spacing.md,
-  },
   noProjectsSubtext: {
     ...Typography.small,
     color: Colors.textTertiary,

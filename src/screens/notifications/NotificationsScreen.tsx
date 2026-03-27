@@ -22,9 +22,18 @@ import type { Notification } from '../../types/models';
 
 const typeIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   booking: 'calendar-outline',
+  booking_locked: 'lock-closed-outline',
+  booking_accepted: 'checkmark-circle-outline',
+  booking_declined: 'close-circle-outline',
+  booking_request: 'mail-unread-outline',
+  booking_counter_offer: 'swap-horizontal-outline',
+  booking_cancelled: 'close-circle-outline',
   invoice: 'receipt-outline',
   message: 'chatbubble-outline',
   project: 'film-outline',
+  cancel_requested: 'alert-circle-outline',
+  cancel_accepted: 'checkmark-done-outline',
+  cancel_denied: 'ban-outline',
   review: 'star-outline',
   system: 'information-circle-outline',
 };
@@ -124,15 +133,23 @@ export default function NotificationsScreen({ navigation }: any) {
     }
 
     switch (item.type) {
+      case 'booking_locked':
       case 'booking_accepted':
       case 'booking_counter_offer':
       case 'booking_declined':
       case 'booking_request':
+      case 'booking_cancelled':
+      case 'cancel_accepted':
+      case 'cancel_denied':
         await handleOpenBookingFromNotification(item);
         return;
       case 'cancel_requested':
+        // Companies see cancellation requests from crew/vendors
         if (userRole?.toString().toLowerCase() === 'company') {
           navigation.navigate('CancelRequests');
+        } else {
+          // For crew/vendors, navigate to their booking detail
+          await handleOpenBookingFromNotification(item);
         }
         return;
       default:

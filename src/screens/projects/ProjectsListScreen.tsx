@@ -51,11 +51,8 @@ function formatDateRange(project: Project): string {
 }
 
 function formatBudget(project: Project): string {
-  if (!project.budgetMin && !project.budgetMax) return '--';
-  if (project.budgetMin && project.budgetMax) {
-    return `${formatPaise(project.budgetMin)} - ${formatPaise(project.budgetMax)}`;
-  }
-  return formatPaise(project.budgetMin || project.budgetMax);
+  if (!project.budget) return '--';
+  return formatPaise(project.budget);
 }
 
 function getProjectLocation(project: Project): string | null {

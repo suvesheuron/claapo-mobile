@@ -1,13 +1,19 @@
 import { api } from '../client';
-import type { VendorEquipment } from '../../types/models';
+import type { VendorEquipment, VendorEquipmentAvailability } from '../../types/models';
 
 export interface EquipmentPayload {
   name: string;
   description?: string;
   imageUrl?: string;
   currentCity?: string;
-  dailyRateMin?: number;
-  dailyRateMax?: number;
+  dailyBudget?: number;
+}
+
+export interface EquipmentAvailabilityPayload {
+  locationCity: string;
+  availableFrom: string;
+  availableTo: string;
+  notes?: string;
 }
 
 export async function getMyEquipment(): Promise<VendorEquipment[]> {
@@ -27,4 +33,29 @@ export async function updateEquipment(
 
 export async function deleteEquipment(id: string): Promise<void> {
   return api.delete<void>(`/equipment/${id}`);
+}
+
+export async function addEquipmentAvailability(
+  equipmentId: string,
+  data: EquipmentAvailabilityPayload,
+): Promise<VendorEquipmentAvailability> {
+  return api.post<VendorEquipmentAvailability>(`/equipment/${equipmentId}/availability`, data);
+}
+
+export async function updateEquipmentAvailability(
+  equipmentId: string,
+  availabilityId: string,
+  data: Partial<EquipmentAvailabilityPayload>,
+): Promise<VendorEquipmentAvailability> {
+  return api.patch<VendorEquipmentAvailability>(
+    `/equipment/${equipmentId}/availability/${availabilityId}`,
+    data,
+  );
+}
+
+export async function deleteEquipmentAvailability(
+  equipmentId: string,
+  availabilityId: string,
+): Promise<void> {
+  return api.delete<void>(`/equipment/${equipmentId}/availability/${availabilityId}`);
 }

@@ -18,6 +18,7 @@ import { getMyProfile } from '../../api/endpoints/profile';
 import { getIncomingBookings } from '../../api/endpoints/bookings';
 import { getMyEquipment } from '../../api/endpoints/equipment';
 import type { BookingRequest, VendorEquipment } from '../../types/models';
+import CalendarWidget from '../../components/CalendarWidget';
 
 export default function VendorDashboard() {
   const insets = useSafeAreaInsets();
@@ -79,7 +80,6 @@ export default function VendorDashboard() {
 
   const quickActions = [
     { label: 'My Equipment', icon: 'cube-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Equipment') },
-    { label: 'View Schedule', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Availability') },
     { label: 'Earnings Report', icon: 'trending-up-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('EarningsDashboard') },
   ];
 
@@ -134,6 +134,12 @@ export default function VendorDashboard() {
           <Ionicons name="notifications-outline" size={24} color={Colors.text} />
           <View style={styles.bellBadge} />
         </TouchableOpacity>
+      </View>
+
+      {/* Calendar Widget (kept prominently visible) */}
+      <View style={styles.calendarSection}>
+        <Text style={styles.sectionTitle}>Calendar</Text>
+        <CalendarWidget onPressViewSchedule={() => navigation.navigate('Availability')} />
       </View>
 
       {/* Stats Row */}
@@ -249,6 +255,9 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  calendarSection: {
     marginBottom: Spacing.xl,
   },
   statCard: {

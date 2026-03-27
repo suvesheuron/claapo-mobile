@@ -15,6 +15,9 @@ export interface SearchVendorsParams {
   type?: string;
   city?: string;
   companyName?: string;
+  equipmentName?: string;
+  startDate?: string;
+  endDate?: string;
   [key: string]: string | number | undefined;
 }
 
@@ -40,8 +43,7 @@ export async function searchCrew(params: SearchCrewParams): Promise<User[]> {
       skills: item.skills ?? [],
       locationCity: item.locationCity,
       locationState: item.locationState,
-      dailyRateMin: item.dailyRateMin,
-      dailyRateMax: item.dailyRateMax,
+      dailyBudget: item.dailyBudget,
       avatarKey: item.avatarKey,
       profileScore: item.profileScore,
     },
@@ -62,6 +64,7 @@ export async function searchVendors(params: SearchVendorsParams): Promise<User[]
       locationCity: item.locationCity,
       locationState: item.locationState,
       logoKey: item.logoKey ?? item.avatarKey,
+      equipment: item.equipment ?? [],
     },
   })) as User[];
 }

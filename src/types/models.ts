@@ -66,8 +66,7 @@ export interface IndividualProfile {
   locationState?: string | null;
   lat?: number | null;
   lng?: number | null;
-  dailyRateMin?: number | null;
-  dailyRateMax?: number | null;
+  dailyBudget?: number | null;
   avatarKey?: string | null;
   showreelKey?: string | null;
   imdbUrl?: string | null;
@@ -118,8 +117,16 @@ export interface VendorProfile {
   locationState?: string | null;
   bio?: string | null;
   aboutUs?: string | null;
+  equipment?: VendorProfileEquipmentSummary[] | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface VendorProfileEquipmentSummary {
+  id: string;
+  name: string;
+  imageUrl?: string | null;
+  currentCity?: string | null;
 }
 
 // ─── Projects ────────────────────────────────────────────────────────────────
@@ -136,8 +143,7 @@ export interface Project {
   shootDates: string[];
   shootLocations: string[];
   locationCity?: string | null;
-  budgetMin?: number | null;
-  budgetMax?: number | null;
+  budget?: number | null;
   status: ProjectStatus;
   createdAt: string;
   updatedAt: string;
@@ -295,8 +301,7 @@ export interface VendorEquipment {
   description?: string | null;
   imageUrl?: string | null;
   currentCity?: string | null;
-  dailyRateMin?: number | null;
-  dailyRateMax?: number | null;
+  dailyBudget?: number | null;
   createdAt: string;
   updatedAt: string;
   availabilities?: VendorEquipmentAvailability[];
@@ -322,6 +327,25 @@ export interface AvailabilitySlot {
   status: SlotStatus;
   notes?: string | null;
   createdAt: string;
+}
+
+export interface BookingWithDetails {
+  id: string;
+  projectTitle: string;
+  projectId: string;
+  companyUserId: string;
+  companyName: string;
+  targetUserId: string;
+  targetDisplayName: string;
+  roleName?: string | null;
+  rateOffered?: number | null;
+  status: BookingStatus;
+  shootDates: string[];
+  shootLocations: string[];
+  message?: string | null;
+  invoiceId?: string | null;
+  invoiceStatus?: string | null;
+  conversationId?: string | null;
 }
 
 // ─── Notifications ───────────────────────────────────────────────────────────

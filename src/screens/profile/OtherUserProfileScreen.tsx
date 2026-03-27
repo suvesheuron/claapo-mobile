@@ -25,6 +25,8 @@ import BookingRequestModal from '../bookings/BookingRequestModal';
 
 export default function OtherUserProfileScreen({ route, navigation }: any) {
   const userId = route.params?.userId;
+  const vendorLocationCityFromSearch = route.params?.vendorLocationCity as string | undefined;
+  const vendorEquipmentNamesFromSearch = route.params?.vendorEquipmentNames as string[] | undefined;
   const [user, setUser] = useState<User | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,30 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
   const ind = user.individualProfile;
   const comp = user.companyProfile;
   const vend = user.vendorProfile;
+  const vendorEquipment = Array.isArray((vend as any)?.equipment)
+    ? ((vend as any).equipment as Array<{
+        id?: string;
+        name?: string;
+        currentCity?: string | null;
+        availabilities?: Array<{ locationCity?: string | null }>;
+      }>)
+    : [];
+  const vendorLocationFromEquipment =
+    vendorEquipment.find((eq) => eq.currentCity?.trim())?.currentCity?.trim() ??
+    vendorEquipment
+      .flatMap((eq) => eq.availabilities ?? [])
+      .find((slot) => slot.locationCity?.trim())
+      ?.locationCity?.trim() ??
+    null;
+  const vendorLocationToShow =
+    vendorLocationCityFromSearch?.trim() ||
+    vendorLocationFromEquipment ||
+    vend?.locationCity ||
+    null;
+  const vendorEquipmentNamesToShow =
+    vendorEquipmentNamesFromSearch?.length
+      ? vendorEquipmentNamesFromSearch
+      : vendorEquipment.map((eq) => eq.name).filter((n): n is string => !!n?.trim());
 
   const name = ind?.displayName ?? comp?.companyName ?? vend?.companyName ?? user.email;
   const avatarSrc = ind?.avatarKey ?? comp?.logoKey ?? vend?.logoKey ?? undefined;
@@ -178,15 +204,11 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
                   </Text>
                 </View>
               )}
-              {(ind.dailyRateMin || ind.dailyRateMax) && (
+              {ind.dailyBudget && (
                 <View style={styles.detailRow}>
                   <Ionicons name="cash-outline" size={18} color={Colors.textTertiary} />
                   <Text style={styles.detailText}>
-                    {ind.dailyRateMin && ind.dailyRateMax
-                      ? `${(ind.dailyRateMin / 100).toLocaleString('en-IN')} - ${(ind.dailyRateMax / 100).toLocaleString('en-IN')} / day`
-                      : ind.dailyRateMin
-                        ? `From ${(ind.dailyRateMin / 100).toLocaleString('en-IN')} / day`
-                        : `Up to ${((ind.dailyRateMax ?? 0) / 100).toLocaleString('en-IN')} / day`}
+                    Daily Budget: ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
                   </Text>
                 </View>
               )}
@@ -223,20 +245,59 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
         {/* Vendor Details */}
         {vend && (
           <Card style={styles.section}>
-            <Text style={styles.sectionLabel}>Details</Text>
+            <Text style={styles.sectionLabel}>Vendor Details</Text>
             <View style={styles.detailRow}>
               <Ionicons name="construct-outline" size={18} color={Colors.textTertiary} />
               <Text style={styles.detailText}>
                 {vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1)}
               </Text>
             </View>
-            {(vend.locationCity || vend.locationState) && (
+            {!!vendorLocationToShow && (
               <View style={styles.detailRow}>
                 <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
                 <Text style={styles.detailText}>
-                  {[vend.locationCity, vend.locationState].filter(Boolean).join(', ')}
+                  {vendorLocationToShow}
                 </Text>
               </View>
+            )}
+            {vendorEquipmentNamesToShow.length > 0 && (
+              <View style={styles.detailRow}>
+                <Ionicons name="videocam-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText} numberOfLines={2}>
+                  {vendorEquipmentNamesToShow.slice(0, 3).join(', ')}
+                  {vendorEquipmentNamesToShow.length > 3
+                    ? ` +${vendorEquipmentNamesToShow.length - 3} more`
+                    : ''}
+                </Text>
+              </View>
+            )}
+            {!!vend.gstNumber && (
+              <View style={styles.detailRow}>
+                <Ionicons name="document-text-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>
+                  GST: {vend.gstNumber}
+                </Text>
+              </View>
+            )}
+            {!!vend.website && (
+              <TouchableOpacity
+                style={styles.linkRow}
+                onPress={() => openUrl(vend.website!)}
+              >
+                <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                <Text style={styles.linkText}>Website</Text>
+                <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+              </TouchableOpacity>
+            )}
+            {!!vend.instagramUrl && (
+              <TouchableOpacity
+                style={styles.linkRow}
+                onPress={() => openUrl(vend.instagramUrl!)}
+              >
+                <Ionicons name="logo-instagram" size={18} color={Colors.primary} />
+                <Text style={styles.linkText}>Instagram</Text>
+                <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+              </TouchableOpacity>
             )}
           </Card>
         )}

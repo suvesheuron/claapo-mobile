@@ -18,6 +18,7 @@ import { getMyProfile } from '../../api/endpoints/profile';
 import { getProjects } from '../../api/endpoints/projects';
 import { getOutgoingBookings } from '../../api/endpoints/bookings';
 import type { Project, BookingRequest } from '../../types/models';
+import CalendarWidget from '../../components/CalendarWidget';
 
 export default function CompanyDashboard() {
   const insets = useSafeAreaInsets();
@@ -84,8 +85,6 @@ export default function CompanyDashboard() {
     { label: 'Search Crew', icon: 'search-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search') },
     // Booking requests (outgoing from company) - used to lock accepted bookings
     { label: 'My Bookings', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('BookingsList') },
-    // Company project schedule calendar (matches web "Availability" calendar)
-    { label: 'View Schedule', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('CompanyAvailability') },
     { label: 'View Invoices', icon: 'document-text-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('InvoicesList') },
     { label: 'Cancel Requests', icon: 'close-circle-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('CancelRequests') },
   ];
@@ -129,6 +128,12 @@ export default function CompanyDashboard() {
             <Ionicons name="notifications-outline" size={24} color={Colors.text} />
             <View style={styles.bellBadge} />
           </TouchableOpacity>
+        </View>
+
+        {/* Calendar Widget (kept prominently visible) */}
+        <View style={styles.calendarSection}>
+          <Text style={styles.sectionTitle}>Calendar</Text>
+          <CalendarWidget onPressViewSchedule={() => navigation.navigate('CompanyAvailability')} />
         </View>
 
         {/* Stats Grid (2x2) */}
@@ -265,6 +270,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  calendarSection: {
     marginBottom: Spacing.xl,
   },
   statCard: {

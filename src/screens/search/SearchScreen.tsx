@@ -10,6 +10,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,10 +22,12 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import { searchCrew, searchVendors } from '../../api/endpoints/search';
 import type { User } from '../../types/models';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
 import {
   INDIVIDUAL_SKILL_ROLES,
   VENDOR_CATEGORY_OPTIONS,
+  BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY,
   VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE,
 } from '../../constants/roles';
 
@@ -42,15 +45,16 @@ export default function SearchScreen({ navigation }: any) {
   const [showSkillPicker, setShowSkillPicker] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
-  const [rateMin, setRateMin] = useState('');
-  const [rateMax, setRateMax] = useState('');
 
   // Vendor filters
   const [vendorType, setVendorType] = useState('');
   const [showVendorTypePicker, setShowVendorTypePicker] = useState(false);
   const [vendorCompanyName, setVendorCompanyName] = useState('');
-
-  const [rateError, setRateError] = useState('');
+  const [vendorEquipmentName, setVendorEquipmentName] = useState('');
+  const [vendorStartDate, setVendorStartDate] = useState('');
+  const [vendorEndDate, setVendorEndDate] = useState('');
+  const [showVendorStartDatePicker, setShowVendorStartDatePicker] = useState(false);
+  const [showVendorEndDatePicker, setShowVendorEndDatePicker] = useState(false);
 
   const handleSearch = async () => {
     if (userRole !== 'company') {
@@ -60,11 +64,6 @@ export default function SearchScreen({ navigation }: any) {
       );
       return;
     }
-    if (rateMin && rateMax && parseFloat(rateMin) > parseFloat(rateMax)) {
-      setRateError('Min rate cannot exceed max rate');
-      return;
-    }
-    setRateError('');
     setLoading(true);
     setSearched(true);
     try {
@@ -73,8 +72,6 @@ export default function SearchScreen({ navigation }: any) {
           skill: skill.trim() || undefined,
           name: name.trim() || undefined,
           city: city.trim() || undefined,
-          rateMin: rateMin ? Math.round(parseFloat(rateMin) * 100) : undefined,
-          rateMax: rateMax ? Math.round(parseFloat(rateMax) * 100) : undefined,
         });
         setResults(data);
       } else {
@@ -86,6 +83,9 @@ export default function SearchScreen({ navigation }: any) {
           type: backendType,
           city: city.trim() || undefined,
           companyName: vendorCompanyName.trim() || undefined,
+          equipmentName: vendorEquipmentName.trim() || undefined,
+          startDate: vendorStartDate.trim() || undefined,
+          endDate: vendorEndDate.trim() || undefined,
         });
         setResults(data);
       }
@@ -100,6 +100,13 @@ export default function SearchScreen({ navigation }: any) {
     }
   };
 
+  const formatDateYmd = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
   const switchTab = (tab: SearchTab) => {
     setActiveTab(tab);
     setResults([]);
@@ -107,13 +114,13 @@ export default function SearchScreen({ navigation }: any) {
     setSkill('');
     setName('');
     setCity('');
-    setRateMin('');
-    setRateMax('');
-    setRateError('');
     setVendorType('');
     setShowVendorTypePicker(false);
     setShowSkillPicker(false);
     setVendorCompanyName('');
+    setVendorEquipmentName('');
+    setVendorStartDate('');
+    setVendorEndDate('');
   };
 
   const getName = (user: User): string => {
@@ -145,10 +152,17 @@ export default function SearchScreen({ navigation }: any) {
 
   const renderCrewItem = ({ item }: { item: User }) => {
     const ind = item.individualProfile;
+    const vend = item.vendorProfile;
     return (
       <Card
         style={styles.resultCard}
-        onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
+        onPress={() =>
+          navigation.navigate('OtherUserProfile', {
+            userId: item.id,
+            vendorLocationCity: vend?.locationCity ?? undefined,
+            vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
+          })
+        }
       >
         <View style={styles.resultRow}>
           <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
@@ -175,11 +189,11 @@ export default function SearchScreen({ navigation }: any) {
                   <Text style={styles.metaText}>{getCity(item)}</Text>
                 </View>
               )}
-              {ind?.dailyRateMin && (
+              {ind?.dailyBudget && (
                 <View style={styles.metaItem}>
                   <Ionicons name="cash-outline" size={12} color={Colors.textTertiary} />
                   <Text style={styles.metaText}>
-                    {(ind.dailyRateMin / 100).toLocaleString('en-IN')}/day
+                    ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
                   </Text>
                 </View>
               )}
@@ -208,7 +222,9 @@ export default function SearchScreen({ navigation }: any) {
               <View style={styles.chipsRow}>
                 <View style={styles.chip}>
                   <Text style={styles.chipText}>
-                    {vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1)}
+                    {BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY[
+                      vend.vendorType as keyof typeof BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY
+                    ] ?? (vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1))}
                   </Text>
                 </View>
               </View>
@@ -221,6 +237,18 @@ export default function SearchScreen({ navigation }: any) {
                 </View>
               )}
             </View>
+            {!!vend?.equipment?.length && (
+              <View style={styles.chipsRow}>
+                {vend.equipment.slice(0, 2).map((eq) => (
+                  <View key={eq.id} style={styles.chip}>
+                    <Text style={styles.chipText}>{eq.name}</Text>
+                  </View>
+                ))}
+                {vend.equipment.length > 2 && (
+                  <Text style={styles.moreChips}>+{vend.equipment.length - 2}</Text>
+                )}
+              </View>
+            )}
           </View>
           <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </View>
@@ -366,30 +394,8 @@ export default function SearchScreen({ navigation }: any) {
                 />
               </View>
               <View style={styles.filterGap} />
-              <View style={styles.filterHalf}>
-                <Input
-                  value={rateMin}
-                  onChangeText={setRateMin}
-                  placeholder="Rate Min"
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-            <View style={styles.filterRow}>
-              <View style={styles.filterHalf}>
-                <Input
-                  value={rateMax}
-                  onChangeText={setRateMax}
-                  placeholder="Rate Max"
-                  keyboardType="numeric"
-                />
-              </View>
-              <View style={styles.filterGap} />
               <View style={styles.filterHalf} />
             </View>
-            {rateError ? (
-              <Text style={styles.rateError}>{rateError}</Text>
-            ) : null}
           </>
         ) : (
           <>
@@ -488,15 +494,71 @@ export default function SearchScreen({ navigation }: any) {
             <View style={[styles.filterRow, { zIndex: 1 }]}>
               <View style={styles.filterHalf}>
                 <Input
+                  value={vendorEquipmentName}
+                  onChangeText={setVendorEquipmentName}
+                  placeholder="Camera / Equipment name"
+                  leftIcon="camera-outline"
+                />
+              </View>
+              <View style={styles.filterGap} />
+              <View style={styles.filterHalf}>
+                <Input
                   value={city}
                   onChangeText={setCity}
                   placeholder="City"
                   leftIcon="location-outline"
                 />
               </View>
-              <View style={styles.filterGap} />
-              <View style={styles.filterHalf} />
             </View>
+            <View style={styles.filterRow}>
+              <View style={styles.filterHalf}>
+                <Input
+                  value={vendorStartDate}
+                  onChangeText={setVendorStartDate}
+                  placeholder="Available from"
+                  leftIcon="calendar-outline"
+                  rightIcon="calendar"
+                  onRightIconPress={() => setShowVendorStartDatePicker(true)}
+                  editable={false}
+                />
+              </View>
+              <View style={styles.filterGap} />
+              <View style={styles.filterHalf}>
+                <Input
+                  value={vendorEndDate}
+                  onChangeText={setVendorEndDate}
+                  placeholder="Available to"
+                  leftIcon="calendar-outline"
+                  rightIcon="calendar"
+                  onRightIconPress={() => setShowVendorEndDatePicker(true)}
+                  editable={false}
+                />
+              </View>
+            </View>
+            {showVendorStartDatePicker && (
+              <DateTimePicker
+                value={vendorStartDate ? new Date(`${vendorStartDate}T00:00:00`) : new Date()}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                onChange={(event, selectedDate) => {
+                  setShowVendorStartDatePicker(false);
+                  if (!selectedDate) return;
+                  setVendorStartDate(formatDateYmd(selectedDate));
+                }}
+              />
+            )}
+            {showVendorEndDatePicker && (
+              <DateTimePicker
+                value={vendorEndDate ? new Date(`${vendorEndDate}T00:00:00`) : new Date()}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                onChange={(event, selectedDate) => {
+                  setShowVendorEndDatePicker(false);
+                  if (!selectedDate) return;
+                  setVendorEndDate(formatDateYmd(selectedDate));
+                }}
+              />
+            )}
           </>
         )}
         <Button
@@ -631,11 +693,6 @@ const styles = StyleSheet.create({
   metaText: {
     ...Typography.small,
     color: Colors.textTertiary,
-  },
-  rateError: {
-    ...Typography.small,
-    color: Colors.error,
-    marginBottom: Spacing.sm,
   },
   center: {
     flex: 1,

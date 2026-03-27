@@ -46,7 +46,7 @@ function normalizeInvoiceDetail(raw: any): Invoice {
         fileName: a?.fileName ?? 'Attachment',
         mimeType: a?.mimeType ?? 'application/octet-stream',
         size: typeof a?.size === 'number' ? a.size : Number(a?.size ?? 0),
-        downloadUrl: a?.downloadUrl ?? null ?? undefined,
+        downloadUrl: a?.downloadUrl ?? undefined,
       }))
     : undefined;
 

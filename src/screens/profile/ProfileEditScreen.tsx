@@ -48,8 +48,7 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [showGenrePicker, setShowGenrePicker] = useState(false);
   const [locationCity, setLocationCity] = useState('');
   const [locationState, setLocationState] = useState('');
-  const [dailyRateMin, setDailyRateMin] = useState('');
-  const [dailyRateMax, setDailyRateMax] = useState('');
+  const [dailyBudget, setDailyBudget] = useState('');
   const [imdbUrl, setImdbUrl] = useState('');
   const [instagramUrl, setInstagramUrl] = useState('');
 
@@ -83,8 +82,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         setGenre(p.genre ?? '');
         setLocationCity(p.locationCity ?? '');
         setLocationState(p.locationState ?? '');
-        setDailyRateMin(p.dailyRateMin ? String(p.dailyRateMin / 100) : '');
-        setDailyRateMax(p.dailyRateMax ? String(p.dailyRateMax / 100) : '');
+        setDailyBudget(p.dailyBudget ? String(p.dailyBudget / 100) : '');
         setImdbUrl(p.imdbUrl ?? '');
         setInstagramUrl(p.instagramUrl ?? '');
         setAvatarUri(p.avatarKey ?? undefined);
@@ -141,8 +139,7 @@ export default function ProfileEditScreen({ navigation }: any) {
           genre: genre || null,
           locationCity: locationCity.trim() || null,
           locationState: locationState.trim() || null,
-          dailyRateMin: dailyRateMin ? Math.round(parseFloat(dailyRateMin) * 100) : null,
-          dailyRateMax: dailyRateMax ? Math.round(parseFloat(dailyRateMax) * 100) : null,
+          dailyBudget: dailyBudget ? Math.round(parseFloat(dailyBudget) * 100) : null,
           imdbUrl: imdbUrl.trim() || null,
           instagramUrl: instagramUrl.trim() || null,
         });
@@ -421,21 +418,11 @@ export default function ProfileEditScreen({ navigation }: any) {
             <View style={styles.row}>
               <View style={styles.half}>
                 <Input
-                  label="Daily Rate Min (INR)"
-                  value={dailyRateMin}
-                  onChangeText={setDailyRateMin}
+                  label="Daily Budget (INR)"
+                  value={dailyBudget}
+                  onChangeText={setDailyBudget}
                   keyboardType="numeric"
                   placeholder="5000"
-                />
-              </View>
-              <View style={styles.gap} />
-              <View style={styles.half}>
-                <Input
-                  label="Daily Rate Max (INR)"
-                  value={dailyRateMax}
-                  onChangeText={setDailyRateMax}
-                  keyboardType="numeric"
-                  placeholder="15000"
                 />
               </View>
             </View>

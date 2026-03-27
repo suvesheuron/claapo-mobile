@@ -15,6 +15,7 @@ import { Spacing } from '../../theme/spacing';
 import { Shadows } from '../../theme/shadows';
 import { formatPaise } from '../../utils/currency';
 import { getMyProfile } from '../../api/endpoints/profile';
+import CalendarWidget from '../../components/CalendarWidget';
 
 interface StatCard {
   label: string;
@@ -67,7 +68,6 @@ export default function IndividualDashboard() {
   }, [fetchProfile]);
 
   const quickActions = [
-    { label: 'View Schedule', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Availability') },
     { label: 'My Bookings', icon: 'briefcase-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Bookings') },
     { label: 'Earnings Report', icon: 'trending-up-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('EarningsDashboard') },
   ];
@@ -120,6 +120,12 @@ export default function IndividualDashboard() {
         <View style={styles.scoreCircle}>
           <Text style={styles.scoreValue}>{profileScore}%</Text>
         </View>
+      </View>
+
+      {/* Calendar Widget (kept prominently visible) */}
+      <View style={styles.calendarSection}>
+        <Text style={styles.sectionTitle}>Calendar</Text>
+        <CalendarWidget onPressViewSchedule={() => navigation.navigate('Availability')} />
       </View>
 
       {/* Stats Row */}
@@ -264,6 +270,9 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  calendarSection: {
     marginBottom: Spacing.xl,
   },
   statCard: {

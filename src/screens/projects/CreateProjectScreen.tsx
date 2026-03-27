@@ -62,11 +62,8 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   const [shootPickerVisible, setShootPickerVisible] = useState(false);
 
   // Step 3
-  const [budgetMin, setBudgetMin] = useState(
-    editingProject?.budgetMin != null ? String(editingProject.budgetMin) : '',
-  );
-  const [budgetMax, setBudgetMax] = useState(
-    editingProject?.budgetMax != null ? String(editingProject.budgetMax) : '',
+  const [budget, setBudget] = useState(
+    editingProject?.budget != null ? String(editingProject.budget) : '',
   );
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -186,8 +183,7 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
       shootDates: shootDates.length > 0 ? shootDates : undefined,
       shootLocations: shootLocationsArr.length > 0 ? shootLocationsArr : undefined,
       locationCity: locationCity.trim() || undefined,
-      budgetMin: budgetMin ? parseInt(budgetMin, 10) : undefined,
-      budgetMax: budgetMax ? parseInt(budgetMax, 10) : undefined,
+      budget: budget ? parseInt(budget, 10) : undefined,
     };
 
     setLoading(true);
@@ -470,25 +466,14 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
         Set your project budget (optional).
       </Text>
 
-      <View style={styles.budgetRow}>
-        <View style={styles.budgetField}>
-          <Input
-            label="Budget Min (paise)"
-            value={budgetMin}
-            onChangeText={setBudgetMin}
-            placeholder="e.g. 5000000"
-            keyboardType="numeric"
-          />
-        </View>
-        <View style={styles.budgetField}>
-          <Input
-            label="Budget Max (paise)"
-            value={budgetMax}
-            onChangeText={setBudgetMax}
-            placeholder="e.g. 10000000"
-            keyboardType="numeric"
-          />
-        </View>
+      <View style={styles.budgetField}>
+        <Input
+          label="Budget (paise)"
+          value={budget}
+          onChangeText={setBudget}
+          placeholder="e.g. 5000000"
+          keyboardType="numeric"
+        />
       </View>
     </>
   );
@@ -584,12 +569,8 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: Spacing.xxl,
   },
-  budgetRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
   budgetField: {
-    flex: 1,
+    marginBottom: Spacing.md,
   },
   rolesHeader: {
     flexDirection: 'row',

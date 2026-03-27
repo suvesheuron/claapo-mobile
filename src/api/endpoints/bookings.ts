@@ -6,6 +6,11 @@ export interface LockBookingPayload {
   shootLocations?: string[];
 }
 
+export interface LockAllProjectBookingsResponse {
+  lockedCount: number;
+  bookings: BookingRequest[];
+}
+
 function extractItems(res: any): BookingRequest[] {
   if (Array.isArray(res)) return res;
   if (res?.items && Array.isArray(res.items)) return res.items;
@@ -53,6 +58,10 @@ export async function counterOffer(
 
 export async function lockBooking(id: string, payload?: LockBookingPayload) {
   return api.patch<BookingRequest>(`/bookings/${id}/lock`, payload);
+}
+
+export async function lockAllProjectBookings(projectId: string, payload?: LockBookingPayload) {
+  return api.post<LockAllProjectBookingsResponse>(`/bookings/project/${projectId}/lock-all`, payload);
 }
 
 export async function cancelBooking(id: string, reason?: string) {

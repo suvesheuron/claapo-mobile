@@ -8,6 +8,7 @@ import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import EarningsDashboardScreen from '../screens/reports/EarningsDashboardScreen';
 import BookingsListScreen from '../screens/bookings/BookingsListScreen';
 import BookingDetailScreen from '../screens/bookings/BookingDetailScreen';
+import CancelRequestsScreen from '../screens/bookings/CancelRequestsScreen';
 import ConversationsListScreen from '../screens/chat/ConversationsListScreen';
 import ChatScreen from '../screens/chat/ChatScreen';
 import EquipmentListScreen from '../screens/equipment/EquipmentListScreen';
@@ -40,6 +41,7 @@ function HomeStackScreen() {
       <HomeStack.Screen name="PastProjects" component={PastProjectsScreen} />
       <HomeStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
       <HomeStack.Screen name="BookingDetail" component={BookingDetailScreen} />
+      <HomeStack.Screen name="CancelRequests" component={CancelRequestsScreen} />
     </HomeStack.Navigator>
   );
 }

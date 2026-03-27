@@ -13,11 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
-import { AvailabilitySlot, SlotStatus } from '../../types/models';
+import { AvailabilitySlot, SlotStatus, BookingWithDetails } from '../../types/models';
 import {
   getMyAvailability,
   getUserAvailability,
   updateAvailabilityBulk,
+  AvailabilityWithBookings,
 } from '../../api/endpoints/availability';
 import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
@@ -60,9 +61,9 @@ const BLOCK_REASONS = [
 
 const STATUS_COLORS: Record<SlotStatus, { bg: string; text: string }> = {
   available: { bg: '#DCFCE7', text: '#15803D' },
-  booked: { bg: '#FEE2E2', text: '#B91C1C' },
+  booked: { bg: '#DBEAFE', text: '#1D4ED8' },
   past_work: { bg: '#DBEAFE', text: '#1D4ED8' },
-  blocked: { bg: '#F3F4F6', text: '#6B7280' },
+  blocked: { bg: '#FEE2E2', text: '#B91C1C' },
 };
 
 const STATUS_LABELS: Record<SlotStatus, string> = {
@@ -111,6 +112,27 @@ function isToday(year: number, month: number, day: number): boolean {
   );
 }
 
+function formatCurrency(amountInPaise: number): string {
+  const amountInRupees = amountInPaise / 100;
+  return `₹${amountInRupees.toLocaleString('en-IN')}`;
+}
+
+function formatDateRange(dateStrings: string[]): string {
+  if (!dateStrings || dateStrings.length === 0) return '';
+  const dates = dateStrings.map((d) => new Date(d + 'T00:00:00'));
+  if (dates.length === 1) {
+    return dates[0].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  const sorted = dates.sort((a, b) => a.getTime() - b.getTime());
+  const start = sorted[0];
+  const end = sorted[sorted.length - 1];
+  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  if (sameMonth) {
+    return `${start.toLocaleDateString('en-IN', { day: 'numeric' })} - ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  }
+  return `${start.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} - ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 interface Props {
@@ -123,6 +145,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [bookingDetails, setBookingDetails] = useState<Record<string, BookingWithDetails>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -149,18 +172,22 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
   const fetchAvailability = useCallback(async () => {
     try {
       setError(null);
-      const data = isCompany
-        ? targetUserId
+      let result: AvailabilityWithBookings;
+      if (isCompany) {
+        result = targetUserId
           ? await getUserAvailability(targetUserId, {
               year,
-              month: month + 1, // API expects 1-indexed
+              month: month + 1,
             })
-          : []
-        : await getMyAvailability({
-            year,
-            month: month + 1, // API expects 1-indexed
-          });
-      setSlots(data);
+          : { slots: [], bookingDetails: {} };
+      } else {
+        result = await getMyAvailability({
+          year,
+          month: month + 1,
+        });
+      }
+      setSlots(result.slots);
+      setBookingDetails(result.bookingDetails);
     } catch (err: any) {
       setError(err?.message || 'Failed to load availability.');
     }
@@ -238,9 +265,53 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  // ── Navigation helpers ───────────────────────────────────────────────────
+
+  const handleOpenChat = (otherUserId: string, otherUserName: string) => {
+    // Navigate through tabs to Chat screen
+    navigation.navigate('Chat' as any, { screen: 'ChatScreen', params: { userId: otherUserId, userName: otherUserName } } as any);
+  };
+
+  const handleViewInvoice = (invoiceId: string) => {
+    // Navigate through tabs to InvoiceDetail screen
+    navigation.navigate('Invoices' as any, { screen: 'InvoiceDetail', params: { invoiceId } } as any);
+  };
+
+  const handleCreateInvoice = (booking: BookingWithDetails) => {
+    // Navigate through tabs to CreateInvoice screen
+    navigation.navigate('Invoices' as any, { 
+      screen: 'CreateInvoice', 
+      params: {
+        projectId: booking.projectId,
+        recipientUserId: isCompany ? booking.targetUserId : booking.companyUserId,
+      } 
+    } as any);
+  };
+
+  const handleCancelRequest = (booking: BookingWithDetails) => {
+    Alert.alert(
+      'Request Cancellation',
+      `Are you sure you want to request cancellation for "${booking.projectTitle}"?`,
+      [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Yes, Request',
+          style: 'destructive',
+          onPress: () => {
+            // Navigate to Bookings tab first, then show cancellation
+            navigation.navigate('Bookings' as any);
+            Alert.alert('Info', 'Please go to the booking details to manage cancellation requests.');
+            setModalVisible(false);
+          },
+        },
+      ]
+    );
+  };
+
   // ── Selected slot info ───────────────────────────────────────────────────
 
   const selectedSlot = selectedDate ? slotMap[selectedDate] : undefined;
+  const selectedBooking = selectedDate ? bookingDetails[selectedDate] : undefined;
 
   // ── Calendar grid ────────────────────────────────────────────────────────
 
@@ -381,6 +452,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
             const status: SlotStatus | null = slot?.status ?? null;
             const colorSet = status ? STATUS_COLORS[status] : null;
             const todayFlag = isToday(year, month, day);
+            const hasBooking = !!bookingDetails[dateStr];
 
             return (
               <TouchableOpacity
@@ -390,6 +462,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                   idx % 7 === 6 && styles.lastColCell,
                   colorSet && { backgroundColor: colorSet.bg },
                   todayFlag && styles.todayCell,
+                  hasBooking && styles.hasBookingCell,
                 ]}
                 onPress={() => onDatePress(dateStr)}
                 activeOpacity={0.6}
@@ -407,6 +480,11 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                   <View
                     style={[styles.statusDot, { backgroundColor: colorSet!.text }]}
                   />
+                )}
+                {hasBooking && (
+                  <View style={styles.bookingIndicator}>
+                    <Ionicons name="briefcase" size={10} color={Colors.primary} />
+                  </View>
                 )}
               </TouchableOpacity>
             );
@@ -494,8 +572,139 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
               </Text>
             )}
 
+            {/* Booking Details Section */}
+            {selectedBooking && (
+              <View style={styles.bookingSection}>
+                <View style={styles.bookingHeader}>
+                  <Ionicons name="briefcase-outline" size={20} color={Colors.primary} />
+                  <Text style={styles.bookingSectionTitle}>Booking Details</Text>
+                </View>
+
+                <View style={styles.bookingInfoCard}>
+                  <View style={styles.bookingInfoRow}>
+                    <Text style={styles.bookingInfoLabel}>Project:</Text>
+                    <Text style={styles.bookingInfoValue}>{selectedBooking.projectTitle}</Text>
+                  </View>
+
+                  <View style={styles.bookingInfoRow}>
+                    <Text style={styles.bookingInfoLabel}>
+                      {isCompany ? 'Crew/Vendor:' : 'Company:'}
+                    </Text>
+                    <Text style={styles.bookingInfoValue}>
+                      {isCompany ? selectedBooking.targetDisplayName : selectedBooking.companyName}
+                    </Text>
+                  </View>
+
+                  {selectedBooking.roleName && (
+                    <View style={styles.bookingInfoRow}>
+                      <Text style={styles.bookingInfoLabel}>Role:</Text>
+                      <Text style={styles.bookingInfoValue}>{selectedBooking.roleName}</Text>
+                    </View>
+                  )}
+
+                  {selectedBooking.rateOffered && (
+                    <View style={styles.bookingInfoRow}>
+                      <Text style={styles.bookingInfoLabel}>Rate:</Text>
+                      <Text style={styles.bookingInfoValue}>
+                        {formatCurrency(selectedBooking.rateOffered)}
+                      </Text>
+                    </View>
+                  )}
+
+                  {selectedBooking.shootDates && selectedBooking.shootDates.length > 0 && (
+                    <View style={styles.bookingInfoRow}>
+                      <Text style={styles.bookingInfoLabel}>Dates:</Text>
+                      <Text style={styles.bookingInfoValue}>
+                        {formatDateRange(selectedBooking.shootDates)}
+                      </Text>
+                    </View>
+                  )}
+
+                  {selectedBooking.shootLocations && selectedBooking.shootLocations.length > 0 && (
+                    <View style={styles.bookingInfoRow}>
+                      <Text style={styles.bookingInfoLabel}>Locations:</Text>
+                      <Text style={styles.bookingInfoValue}>
+                        {selectedBooking.shootLocations.join(', ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  {selectedBooking.message && (
+                    <View style={styles.bookingInfoRow}>
+                      <Text style={styles.bookingInfoLabel}>Message:</Text>
+                      <Text style={[styles.bookingInfoValue, styles.messageText]}>
+                        {selectedBooking.message}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Action Buttons */}
+                <View style={styles.actionButtons}>
+                  {/* Chat Button */}
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() =>
+                      handleOpenChat(
+                        isCompany ? selectedBooking.targetUserId : selectedBooking.companyUserId,
+                        isCompany ? selectedBooking.targetDisplayName : selectedBooking.companyName
+                      )
+                    }
+                  >
+                    <Ionicons name="chatbubbles-outline" size={20} color={Colors.primary} />
+                    <Text style={styles.actionButtonText}>Chat</Text>
+                  </TouchableOpacity>
+
+                  {/* Invoice Button */}
+                  {selectedBooking.invoiceId ? (
+                    <TouchableOpacity
+                      style={styles.actionButton}
+                      onPress={() => handleViewInvoice(selectedBooking.invoiceId!)}
+                    >
+                      <Ionicons name="document-text-outline" size={20} color={Colors.success} />
+                      <Text style={[styles.actionButtonText, { color: Colors.success }]}>
+                        View Invoice
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.actionButton}
+                      onPress={() => handleCreateInvoice(selectedBooking)}
+                      disabled={isCompany}
+                    >
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={20}
+                        color={isCompany ? Colors.textTertiary : Colors.success}
+                      />
+                      <Text
+                        style={[
+                          styles.actionButtonText,
+                          { color: isCompany ? Colors.textTertiary : Colors.success },
+                        ]}
+                      >
+                        Create Invoice
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {/* Cancel Request Button (for non-company users when booking is active) */}
+                {!isCompany &&
+                  (selectedBooking.status === 'accepted' || selectedBooking.status === 'locked') && (
+                    <TouchableOpacity
+                      style={styles.cancelButton}
+                      onPress={() => handleCancelRequest(selectedBooking)}
+                    >
+                      <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
+                      <Text style={styles.cancelButtonText}>Request Cancellation</Text>
+                    </TouchableOpacity>
+                  )}
+              </View>
+            )}
+
             {/* Notes / Booking info */}
-            {selectedSlot?.notes ? (
+            {selectedSlot?.notes && !selectedBooking ? (
               <View style={styles.modalInfoSection}>
                 <Text style={styles.modalInfoLabel}>Notes</Text>
                 <Text style={styles.modalInfoValue}>
@@ -505,25 +714,25 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
             ) : null}
 
             {/* Actions */}
-            {selectedSlot?.status === 'booked' ? (
+            {selectedSlot?.status === 'booked' && !selectedBooking ? (
               <View style={styles.modalInfoSection}>
                 <Text style={styles.modalInfoLabel}>
-                  This date is booked via booking workflow. You cannot manually change availability for it.
+                  This date is booked via booking workflow. Loading details...
                 </Text>
               </View>
-            ) : selectedSlot?.status === 'past_work' ? (
+            ) : selectedSlot?.status === 'past_work' && !selectedBooking ? (
               <View style={styles.modalInfoSection}>
                 <Text style={styles.modalInfoLabel}>
                   This is a completed work date (system-managed).
                 </Text>
               </View>
-            ) : isCompany ? (
+            ) : isCompany && !selectedBooking ? (
               <View style={styles.modalInfoSection}>
                 <Text style={styles.modalInfoLabel}>
                   Company accounts can only view calendar. Blocking/unblocking is available for individual/vendor accounts.
                 </Text>
               </View>
-            ) : selectedSlot?.status === 'blocked' ? (
+            ) : selectedSlot?.status === 'blocked' && !selectedBooking ? (
               <>
                 <TouchableOpacity
                   style={styles.unblockButton}
@@ -540,7 +749,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                   )}
                 </TouchableOpacity>
               </>
-            ) : (
+            ) : !selectedSlot && !selectedBooking && !isCompany ? (
               <>
                 <Text style={styles.blockSectionTitle}>
                   Block this date
@@ -569,7 +778,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                   />
                 )}
               </>
-            )}
+            ) : null}
 
             {/* Close */}
             <TouchableOpacity
@@ -704,10 +913,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: Spacing.sm,
     backgroundColor: Colors.surface,
+    position: 'relative',
   },
   todayCell: {
     borderWidth: 2,
     borderColor: Colors.primary,
+  },
+  hasBookingCell: {
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
   },
   dayText: {
     ...Typography.bodyBold,
@@ -721,6 +936,14 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 2.5,
     marginTop: 2,
+  },
+  bookingIndicator: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    backgroundColor: Colors.surface,
+    borderRadius: 10,
+    padding: 2,
   },
 
   // Legend
@@ -760,7 +983,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screenPadding,
     paddingBottom: 40,
     paddingTop: Spacing.md,
-    maxHeight: '70%',
+    maxHeight: '85%',
   },
   modalHandle: {
     width: 40,
@@ -803,6 +1026,86 @@ const styles = StyleSheet.create({
   modalInfoValue: {
     ...Typography.body,
     color: Colors.text,
+  },
+
+  // Booking section
+  bookingSection: {
+    marginBottom: Spacing.lg,
+  },
+  bookingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    gap: Spacing.xs,
+  },
+  bookingSectionTitle: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+    fontSize: 14,
+  },
+  bookingInfoCard: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  bookingInfoRow: {
+    flexDirection: 'row',
+    marginBottom: Spacing.sm,
+  },
+  bookingInfoLabel: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    width: 90,
+    flexShrink: 0,
+  },
+  bookingInfoValue: {
+    ...Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  messageText: {
+    fontStyle: 'italic',
+  },
+
+  // Action buttons
+  actionButtons: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  actionButtonText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+
+  // Cancel button
+  cancelButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.errorLight,
+    borderWidth: 1,
+    borderColor: Colors.error,
+  },
+  cancelButtonText: {
+    ...Typography.captionBold,
+    color: Colors.error,
   },
 
   // Block/Unblock actions

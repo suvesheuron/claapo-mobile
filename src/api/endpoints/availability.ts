@@ -1,5 +1,5 @@
 import { api } from '../client';
-import { AvailabilitySlot } from '../../types/models';
+import { AvailabilitySlot, BookingWithDetails } from '../../types/models';
 
 // ─── Query params ────────────────────────────────────────────────────────────
 
@@ -25,23 +25,37 @@ export interface AvailabilityNotePayload {
   notes: string;
 }
 
+// ─── Response with booking details ───────────────────────────────────────────
+
+export interface AvailabilityWithBookings {
+  slots: AvailabilitySlot[];
+  bookingDetails: Record<string, BookingWithDetails>;
+}
+
 // ─── Endpoints ───────────────────────────────────────────────────────────────
 
-/** Get own availability slots for a given month. */
-export async function getMyAvailability(query: AvailabilityQuery): Promise<AvailabilitySlot[]> {
+/** Get own availability slots for a given month with booking details. */
+export async function getMyAvailability(query: AvailabilityQuery): Promise<AvailabilityWithBookings> {
   const res = await api.get<any>(
     `/availability/me?year=${query.year}&month=${query.month}`,
   );
+  
   // Legacy fallback: already-normalized array
-  if (Array.isArray(res)) return res;
-  if (res?.slots && Array.isArray(res.slots)) return res.slots;
+  if (Array.isArray(res)) {
+    return { slots: res, bookingDetails: {} };
+  }
+  if (res?.slots && Array.isArray(res.slots)) {
+    return { slots: res.slots, bookingDetails: res.bookingDetails || {} };
+  }
 
   // Backend current shape:
-  // { year, month, slots: { "YYYY-MM-DD": "booked|blocked|..." }, slotNotes: { "YYYY-MM-DD": "..." } }
+  // { year, month, slots: { "YYYY-MM-DD": "booked|blocked|..." }, slotNotes: { "YYYY-MM-DD": "..." }, bookingDetails: {...} }
   if (res?.slots && typeof res.slots === 'object') {
     const slotMap = res.slots as Record<string, string>;
     const notesMap = (res.slotNotes ?? {}) as Record<string, string | null>;
-    return Object.entries(slotMap).map(([date, status]) => ({
+    const bookingDetails = (res.bookingDetails ?? {}) as Record<string, BookingWithDetails>;
+    
+    const slots = Object.entries(slotMap).map(([date, status]) => ({
       id: `${date}-${status}`,
       userId: '',
       date,
@@ -49,26 +63,34 @@ export async function getMyAvailability(query: AvailabilityQuery): Promise<Avail
       notes: notesMap[date] ?? null,
       createdAt: '',
     }));
+    
+    return { slots, bookingDetails };
   }
 
-  return [];
+  return { slots: [], bookingDetails: {} };
 }
 
 /** Get another user's availability slots for a given month. */
 export async function getUserAvailability(
   userId: string,
   query: AvailabilityQuery,
-) : Promise<AvailabilitySlot[]> {
+) : Promise<AvailabilityWithBookings> {
   const res = await api.get<any>(
     `/availability/${userId}?year=${query.year}&month=${query.month}`,
   );
 
-  if (Array.isArray(res)) return res;
-  if (res?.slots && Array.isArray(res.slots)) return res.slots;
+  if (Array.isArray(res)) {
+    return { slots: res, bookingDetails: {} };
+  }
+  if (res?.slots && Array.isArray(res.slots)) {
+    return { slots: res.slots, bookingDetails: res.bookingDetails || {} };
+  }
   if (res?.slots && typeof res.slots === 'object') {
     const slotMap = res.slots as Record<string, string>;
     const notesMap = (res.slotNotes ?? {}) as Record<string, string | null>;
-    return Object.entries(slotMap).map(([date, status]) => ({
+    const bookingDetails = (res.bookingDetails ?? {}) as Record<string, BookingWithDetails>;
+    
+    const slots = Object.entries(slotMap).map(([date, status]) => ({
       id: `${date}-${status}`,
       userId,
       date,
@@ -76,8 +98,10 @@ export async function getUserAvailability(
       notes: notesMap[date] ?? null,
       createdAt: '',
     }));
+    
+    return { slots, bookingDetails };
   }
-  return [];
+  return { slots: [], bookingDetails: {} };
 }
 
 /** Bulk update availability slots (create/update multiple dates at once). */

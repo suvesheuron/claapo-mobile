@@ -11,8 +11,7 @@ export interface CreateProjectPayload {
   shootDates?: string[];
   shootLocations?: string[];
   locationCity?: string;
-  budgetMin?: number;
-  budgetMax?: number;
+  budget?: number;
 }
 
 export async function getProjects() {

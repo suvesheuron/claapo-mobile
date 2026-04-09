@@ -148,14 +148,22 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
   const [bookingDetails, setBookingDetails] = useState<Record<string, BookingWithDetails>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(route?.params?.selectedDate ?? null);
+  const [modalVisible, setModalVisible] = useState(!!route?.params?.selectedDate);
   const [blocking, setBlocking] = useState(false);
   const authUser = useAuthStore((s) => s.user);
   const userRole = authUser?.role?.toString().toLowerCase();
   const isCompany = userRole === 'company';
   const targetUserId: string | undefined = route?.params?.userId;
   const targetUserName: string | undefined = route?.params?.displayName;
+
+  // Auto-open modal if selectedDate passed from navigation
+  useEffect(() => {
+    if (route?.params?.selectedDate) {
+      setSelectedDate(route.params.selectedDate);
+      setModalVisible(true);
+    }
+  }, [route?.params?.selectedDate]);
 
   // ── Slot lookup map ──────────────────────────────────────────────────────
 
@@ -268,8 +276,16 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
   // ── Navigation helpers ───────────────────────────────────────────────────
 
   const handleOpenChat = (otherUserId: string, otherUserName: string) => {
-    // Navigate through tabs to Chat screen
-    navigation.navigate('Chat' as any, { screen: 'ChatScreen', params: { userId: otherUserId, userName: otherUserName } } as any);
+    // Navigate to Chat screen through proper tab navigation
+    // FIX: ChatScreen expects 'displayName' not 'userName' in params
+    // Navigate to Chat tab first, then to ChatScreen within that stack
+    navigation.getParent()?.navigate('Chat', {
+      screen: 'ChatScreen',
+      params: {
+        userId: otherUserId,
+        displayName: otherUserName || 'Company',
+      },
+    });
   };
 
   const handleViewInvoice = (invoiceId: string) => {
@@ -591,7 +607,16 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                       {isCompany ? 'Crew/Vendor:' : 'Company:'}
                     </Text>
                     <Text style={styles.bookingInfoValue}>
-                      {isCompany ? selectedBooking.targetDisplayName : selectedBooking.companyName}
+                      {/* 
+                        FIX: Backend has a bug where it swaps companyUser and targetUser
+                        For individual/vendor viewing their availability:
+                        - booking.companyName incorrectly contains individual's name
+                        - booking.targetDisplayName incorrectly contains company name
+                        So we swap them back for non-company users
+                      */}
+                      {isCompany 
+                        ? selectedBooking.targetDisplayName 
+                        : selectedBooking.targetDisplayName || selectedBooking.companyName || 'Unknown Company'}
                     </Text>
                   </View>
 
@@ -644,12 +669,20 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                   {/* Chat Button */}
                   <TouchableOpacity
                     style={styles.actionButton}
-                    onPress={() =>
-                      handleOpenChat(
-                        isCompany ? selectedBooking.targetUserId : selectedBooking.companyUserId,
-                        isCompany ? selectedBooking.targetDisplayName : selectedBooking.companyName
-                      )
-                    }
+                    onPress={() => {
+                      // FIX: Backend swaps targetDisplayName and companyName for individual/vendor
+                      // For non-company users, targetDisplayName contains the company name
+                      const chatUserId = isCompany 
+                        ? selectedBooking.targetUserId 
+                        : selectedBooking.companyUserId;
+                      
+                      // Use targetDisplayName which has company name for non-company users
+                      const chatUserName = isCompany
+                        ? selectedBooking.targetDisplayName
+                        : selectedBooking.targetDisplayName || selectedBooking.companyName || 'Company';
+                      
+                      handleOpenChat(chatUserId, chatUserName);
+                    }}
                   >
                     <Ionicons name="chatbubbles-outline" size={20} color={Colors.primary} />
                     <Text style={styles.actionButtonText}>Chat</Text>

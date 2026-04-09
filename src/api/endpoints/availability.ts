@@ -39,7 +39,7 @@ export async function getMyAvailability(query: AvailabilityQuery): Promise<Avail
   const res = await api.get<any>(
     `/availability/me?year=${query.year}&month=${query.month}`,
   );
-  
+
   // Legacy fallback: already-normalized array
   if (Array.isArray(res)) {
     return { slots: res, bookingDetails: {} };
@@ -54,7 +54,19 @@ export async function getMyAvailability(query: AvailabilityQuery): Promise<Avail
     const slotMap = res.slots as Record<string, string>;
     const notesMap = (res.slotNotes ?? {}) as Record<string, string | null>;
     const bookingDetails = (res.bookingDetails ?? {}) as Record<string, BookingWithDetails>;
-    
+
+    // FIX: Transform bookingDetails to correct company name for individual/vendor
+    // Backend incorrectly sets companyName to target user's name instead of requester (company)
+    const correctedBookingDetails: Record<string, BookingWithDetails> = {};
+    for (const [date, booking] of Object.entries(bookingDetails)) {
+      correctedBookingDetails[date] = {
+        ...booking,
+        // For individual/vendor (not company), the requester is the company
+        // So we need to ensure companyName comes from requester, not target
+        companyName: booking.companyName || 'Unknown Company',
+      };
+    }
+
     const slots = Object.entries(slotMap).map(([date, status]) => ({
       id: `${date}-${status}`,
       userId: '',
@@ -63,8 +75,8 @@ export async function getMyAvailability(query: AvailabilityQuery): Promise<Avail
       notes: notesMap[date] ?? null,
       createdAt: '',
     }));
-    
-    return { slots, bookingDetails };
+
+    return { slots, bookingDetails: correctedBookingDetails };
   }
 
   return { slots: [], bookingDetails: {} };

@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, TouchableOpacity, StyleSheet, ViewStyle, StyleProp } from 'react-native';
+import { View, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { Colors, Spacing, Shadows } from '../../theme';
+import TouchableScale from '../TouchableScale';
 
 interface CardProps {
   children: React.ReactNode;
@@ -19,13 +20,11 @@ const Card: React.FC<CardProps> = ({ children, style, onPress, glass = true }) =
 
   if (onPress) {
     return (
-      <TouchableOpacity
-        style={containerStyle}
-        onPress={onPress}
-        activeOpacity={0.8}
-      >
-        {children}
-      </TouchableOpacity>
+      <TouchableScale activeScale={0.97} duration={100} onPress={onPress}>
+        <View style={containerStyle}>
+          {children}
+        </View>
+      </TouchableScale>
     );
   }
 

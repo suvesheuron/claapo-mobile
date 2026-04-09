@@ -13,7 +13,7 @@ import ChatScreen from '../screens/chat/ChatScreen';
 import InvoicesListScreen from '../screens/invoices/InvoicesListScreen';
 import InvoiceDetailScreen from '../screens/invoices/InvoiceDetailScreen';
 import CreateInvoiceScreen from '../screens/invoices/CreateInvoiceScreen';
-import ProfileViewScreen from '../screens/profile/ProfileViewScreen';
+import EnhancedProfileView from '../screens/profile/EnhancedProfileView';
 import ProfileEditScreen from '../screens/profile/ProfileEditScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 import AboutScreen from '../screens/settings/AboutScreen';
@@ -76,7 +76,7 @@ const ProfileStack = createNativeStackNavigator();
 function ProfileStackScreen() {
   return (
     <ProfileStack.Navigator screenOptions={{ headerShown: false }}>
-      <ProfileStack.Screen name="ProfileMain" component={ProfileViewScreen} />
+      <ProfileStack.Screen name="ProfileMain" component={EnhancedProfileView} />
       <ProfileStack.Screen name="ProfileEdit" component={ProfileEditScreen} />
       <ProfileStack.Screen name="Settings" component={SettingsScreen} />
       <ProfileStack.Screen name="About" component={AboutScreen} />

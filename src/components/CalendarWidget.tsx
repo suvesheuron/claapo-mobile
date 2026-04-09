@@ -8,8 +8,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../theme';
-import { Shadows } from '../theme/shadows';
+import { Colors, Typography, Spacing, Shadows } from '../theme';
 import { AvailabilitySlot, Project } from '../types/models';
 import { getMyAvailability } from '../api/endpoints/availability';
 import { getProjects } from '../api/endpoints/projects';
@@ -18,11 +17,12 @@ import { useAuthStore } from '../stores/authStore';
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const CALENDAR_PADDING = Spacing.md;
+const CALENDAR_PADDING = 16;
+const CELL_GAP = 4;
 const CELL_SIZE = Math.floor(
-  (SCREEN_WIDTH - CALENDAR_PADDING * 2 - Spacing.sm * 6) / 7,
+  (SCREEN_WIDTH - CALENDAR_PADDING * 2 - CELL_GAP * 6) / 7,
 );
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -30,11 +30,11 @@ const MONTH_NAMES = [
 
 // ─── Color map for slot statuses ─────────────────────────────────────────────
 
-const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
-  available: { bg: '#DCFCE7', border: '#22C55E' },
-  booked: { bg: '#DBEAFE', border: '#3B82F6' },
-  blocked: { bg: '#FEE2E2', border: '#EF4444' },
-  default: { bg: Colors.surface, border: Colors.border },
+const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+  available: { bg: '#DCFCE7', text: '#15803D' },
+  booked: { bg: '#DBEAFE', text: '#1D4ED8' },
+  blocked: { bg: '#FEE2E2', text: '#B91C1C' },
+  default: { bg: Colors.surface, text: Colors.text },
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -79,16 +79,17 @@ function isToday(year: number, month: number, day: number): boolean {
 
 interface CalendarWidgetProps {
   onPressViewSchedule?: () => void;
+  onDatePress?: (dateStr: string) => void;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export default function CalendarWidget({ onPressViewSchedule }: CalendarWidgetProps) {
+export default function CalendarWidget({ onPressViewSchedule, onDatePress }: CalendarWidgetProps) {
   const now = new Date();
   const authUser = useAuthStore((s) => s.user);
   const userRole = authUser?.role?.toString().toLowerCase();
   const isCompany = userRole === 'company';
-  
+
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
@@ -181,63 +182,66 @@ export default function CalendarWidget({ onPressViewSchedule }: CalendarWidgetPr
     setMonth(now.getMonth());
   };
 
+  // ─── Calendar grid construction ────────────────────────────────────────────
+
   const daysInMonth = getDaysInMonth(year, month);
-  const firstDayOfWeek = getFirstDayOfWeek(year, month);
+  const firstDay = getFirstDayOfWeek(year, month);
+
+  const calendarCells: (number | null)[] = [];
+  for (let i = 0; i < firstDay; i++) {
+    calendarCells.push(null);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    calendarCells.push(d);
+  }
 
   const renderCalendarDays = () => {
-    const days = [];
-    const totalCells = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
+    return calendarCells.map((day, idx) => {
+      if (day === null) {
+        return <View key={`empty-${idx}`} style={styles.dayCell} />;
+      }
 
-    for (let i = 0; i < totalCells; i++) {
-      const day = i - firstDayOfWeek + 1;
-      const isValidDay = day > 0 && day <= daysInMonth;
-      const dateStr = isValidDay ? toDateString(year, month, day) : null;
-      const slot = dateStr ? slotMap[dateStr] : null;
-      const activityCount = dateStr ? projectActivityMap[dateStr] ?? 0 : 0;
-      const isTodayDate = isValidDay && isToday(year, month, day);
+      const dateStr = toDateString(year, month, day);
+      const slot = slotMap[dateStr];
+      const activityCount = projectActivityMap[dateStr] ?? 0;
+      const isTodayDate = isToday(year, month, day);
       const colorConfig = slot ? STATUS_COLORS[slot.status] || STATUS_COLORS.default : STATUS_COLORS.default;
 
-      days.push(
-        <View
-          key={i}
+      return (
+        <TouchableOpacity
+          key={dateStr}
           style={[
             styles.dayCell,
-            { width: CELL_SIZE, height: CELL_SIZE },
-            !isValidDay && styles.emptyCell,
+            idx % 7 === 6 && styles.lastColCell,
+            slot && { backgroundColor: colorConfig.bg },
+            isTodayDate && styles.todayCell,
+            isCompany && activityCount > 0 && styles.hasProjectCell,
           ]}
+          onPress={() => onDatePress?.(dateStr)}
+          disabled={!onDatePress}
+          activeOpacity={0.6}
         >
-          {isValidDay && (
-            <>
-              <View
-                style={[
-                  styles.dayIndicator,
-                  isTodayDate && styles.todayIndicator,
-                  isCompany
-                    ? activityCount > 0 && styles.projectDayIndicator
-                    : slot && { backgroundColor: colorConfig.bg, borderColor: colorConfig.border },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.dayText,
-                  isTodayDate && styles.todayText,
-                  isCompany
-                    ? activityCount > 0 && styles.projectDayText
-                    : slot && { color: colorConfig.border },
-                ]}
-              >
-                {day}
-              </Text>
-              {isCompany && activityCount > 1 && (
-                <Text style={styles.projectCountBadge}>{activityCount}</Text>
-              )}
-            </>
+          <Text
+            style={[
+              styles.dayText,
+              slot && { color: colorConfig.text },
+              isTodayDate && styles.todayDayText,
+              isCompany && activityCount > 0 && styles.projectDayText,
+            ]}
+          >
+            {day}
+          </Text>
+          {slot && (
+            <View
+              style={[styles.statusDot, { backgroundColor: colorConfig.text }]}
+            />
           )}
-        </View>
+          {isCompany && activityCount > 1 && (
+            <Text style={styles.projectCountBadge}>{activityCount}</Text>
+          )}
+        </TouchableOpacity>
       );
-    }
-
-    return days;
+    });
   };
 
   return (
@@ -252,6 +256,7 @@ export default function CalendarWidget({ onPressViewSchedule }: CalendarWidgetPr
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity onPress={goToToday} style={styles.todayButton}>
+            <Ionicons name="today-outline" size={16} color={Colors.primary} />
             <Text style={styles.todayButtonText}>Today</Text>
           </TouchableOpacity>
           <View style={styles.navButtons}>
@@ -272,20 +277,26 @@ export default function CalendarWidget({ onPressViewSchedule }: CalendarWidgetPr
         </View>
       )}
 
-      {/* Calendar Grid */}
+      {/* Calendar */}
       {!loading && (
         <>
           {/* Weekday Headers */}
-          <View style={styles.weekdaysRow}>
-            {WEEKDAYS.map((day, index) => (
-              <Text key={index} style={styles.weekdayText}>
-                {day}
-              </Text>
+          <View style={styles.weekdayRow}>
+            {WEEKDAYS.map((d, i) => (
+              <View
+                key={d}
+                style={[
+                  styles.weekdayCell,
+                  i === WEEKDAYS.length - 1 && styles.lastColCell,
+                ]}
+              >
+                <Text style={styles.weekdayText}>{d}</Text>
+              </View>
             ))}
           </View>
 
-          {/* Days Grid */}
-          <View style={styles.daysGrid}>
+          {/* Calendar Grid */}
+          <View style={styles.calendarGrid}>
             {renderCalendarDays()}
           </View>
 
@@ -304,15 +315,15 @@ export default function CalendarWidget({ onPressViewSchedule }: CalendarWidgetPr
             ) : (
               <>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.available.bg, borderColor: STATUS_COLORS.available.border }]} />
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.available.text }]} />
                   <Text style={styles.legendText}>Available</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.booked.bg, borderColor: STATUS_COLORS.booked.border }]} />
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.booked.text }]} />
                   <Text style={styles.legendText}>Booked</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.blocked.bg, borderColor: STATUS_COLORS.blocked.border }]} />
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.blocked.text }]} />
                   <Text style={styles.legendText}>Blocked</Text>
                 </View>
               </>
@@ -341,12 +352,15 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.md,
     ...Shadows.sm,
+    // Ensure container doesn't overflow
+    width: SCREEN_WIDTH - Spacing.screenPadding * 2,
+    alignSelf: 'center',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   headerLeft: {
     flex: 1,
@@ -364,21 +378,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   subtitle: {
-    ...Typography.captionBold,
+    ...Typography.h3,
     color: Colors.text,
-    fontSize: 14,
     marginTop: 2,
   },
   todayButton: {
-    paddingHorizontal: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingVertical: Spacing.xs,
-    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Spacing.borderRadiusFull,
     backgroundColor: Colors.primaryLight,
   },
   todayButtonText: {
-    ...Typography.small,
+    ...Typography.captionBold,
     color: Colors.primary,
-    fontWeight: '600',
+    marginLeft: Spacing.xs,
   },
   navButtons: {
     flexDirection: 'row',
@@ -398,123 +413,108 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
     alignItems: 'center',
   },
-  projectDayIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.info,
-    borderColor: Colors.info,
-    borderWidth: 1,
-  },
-  projectDayText: {
-    color: Colors.info,
-    fontWeight: '700',
-  },
-  projectCountBadge: {
-    position: 'absolute',
-    right: 3,
-    top: 2,
-    ...Typography.small,
-    color: Colors.info,
-    fontWeight: '700',
-    fontSize: 10,
-  },
-  companyMessage: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xl,
-    paddingHorizontal: Spacing.lg,
-  },
-  companyMessageTitle: {
-    ...Typography.captionBold,
-    color: Colors.text,
-    fontSize: 15,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.xs,
-  },
-  companyMessageText: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  weekdaysRow: {
+
+  // Weekday header
+  weekdayRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'center',
     marginBottom: Spacing.xs,
-    paddingHorizontal: Spacing.xs,
+    width: CELL_SIZE * 7 + CELL_GAP * 6,
+    alignSelf: 'center',
+  },
+  weekdayCell: {
+    width: CELL_SIZE,
+    marginRight: CELL_GAP,
+    alignItems: 'center',
+  },
+  lastColCell: {
+    marginRight: 0,
   },
   weekdayText: {
-    ...Typography.small,
-    color: Colors.textTertiary,
-    fontWeight: '600',
-    textAlign: 'center',
+    ...Typography.smallBold,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
   },
-  daysGrid: {
+
+  // Calendar grid
+  calendarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
+    // Remove paddingHorizontal, use explicit width
+    width: CELL_SIZE * 7 + CELL_GAP * 6,
+    alignSelf: 'center',
   },
   dayCell: {
-    justifyContent: 'center',
+    width: CELL_SIZE,
+    height: CELL_SIZE,
+    marginRight: CELL_GAP,
+    marginBottom: CELL_GAP,
     alignItems: 'center',
-    borderRadius: Spacing.borderRadius,
+    justifyContent: 'center',
+    borderRadius: Spacing.sm,
     backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    position: 'relative',
   },
-  emptyCell: {
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-  },
-  dayIndicator: {
-    position: 'absolute',
-    top: 4,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-  },
-  todayIndicator: {
-    width: CELL_SIZE - 8,
-    height: CELL_SIZE - 8,
-    borderRadius: (CELL_SIZE - 8) / 2,
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
+  todayCell: {
     borderWidth: 2,
+    borderColor: Colors.primary,
+  },
+  hasProjectCell: {
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
   },
   dayText: {
-    ...Typography.small,
+    ...Typography.bodyBold,
     color: Colors.text,
-    fontWeight: '500',
   },
-  todayText: {
+  todayDayText: {
+    color: Colors.primary,
+  },
+  projectDayText: {
     color: Colors.primary,
     fontWeight: '700',
   },
+  statusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginTop: 2,
+  },
+  projectCountBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    ...Typography.small,
+    color: Colors.primary,
+    fontWeight: '700',
+    fontSize: 9,
+  },
+
+  // Legend
   legend: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: Spacing.xl,
+    gap: Spacing.lg,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
   },
   legendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginRight: Spacing.xs,
   },
   projectLegendDot: {
-    backgroundColor: Colors.info,
-    borderColor: Colors.info,
+    backgroundColor: Colors.primary,
   },
   legendText: {
-    ...Typography.small,
+    ...Typography.caption,
     color: Colors.textSecondary,
   },
   viewAllButton: {
@@ -523,12 +523,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.xs,
     paddingVertical: Spacing.sm,
-    marginTop: Spacing.sm,
+    marginTop: Spacing.md,
     borderRadius: Spacing.borderRadius,
     backgroundColor: Colors.primaryLight,
   },
   viewAllButtonText: {
-    ...Typography.small,
+    ...Typography.captionBold,
     color: Colors.primary,
     fontWeight: '600',
   },

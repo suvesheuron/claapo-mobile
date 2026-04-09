@@ -51,6 +51,14 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [dailyBudget, setDailyBudget] = useState('');
   const [imdbUrl, setImdbUrl] = useState('');
   const [instagramUrl, setInstagramUrl] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [twitterUrl, setTwitterUrl] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [panNumber, setPanNumber] = useState('');
+  const [bankAccountName, setBankAccountName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
+  const [bankName, setBankName] = useState('');
 
   // Company / Vendor fields
   const [companyName, setCompanyName] = useState('');
@@ -62,9 +70,19 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
   const [aboutUs, setAboutUs] = useState('');
-  const [panNumber, setPanNumber] = useState('');
+  const [panNumberComp, setPanNumberComp] = useState('');
   const [gstNumber, setGstNumber] = useState('');
   const [isGstVerified, setIsGstVerified] = useState(false);
+  const [linkedinUrlComp, setLinkedinUrlComp] = useState('');
+  const [twitterUrlComp, setTwitterUrlComp] = useState('');
+  const [youtubeUrlComp, setYoutubeUrlComp] = useState('');
+
+  // Change password fields (Company/Vendor)
+  const [showPasswordSection, setShowPasswordSection] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState<{ cur: boolean; new: boolean; conf: boolean }>({ cur: false, new: false, conf: false });
 
   const [avatarUri, setAvatarUri] = useState<string | undefined>(undefined);
 
@@ -85,6 +103,14 @@ export default function ProfileEditScreen({ navigation }: any) {
         setDailyBudget(p.dailyBudget ? String(p.dailyBudget / 100) : '');
         setImdbUrl(p.imdbUrl ?? '');
         setInstagramUrl(p.instagramUrl ?? '');
+        setLinkedinUrl(p.linkedinUrl ?? '');
+        setTwitterUrl(p.twitterUrl ?? '');
+        setYoutubeUrl(p.youtubeUrl ?? '');
+        setPanNumber(p.panNumber ?? '');
+        setBankAccountName(p.bankAccountName ?? '');
+        setBankAccountNumber(p.bankAccountNumber ?? '');
+        setIfscCode(p.ifscCode ?? '');
+        setBankName(p.bankName ?? '');
         setAvatarUri(p.avatarKey ?? undefined);
       } else if (role === 'company' && data.companyProfile) {
         const p = data.companyProfile;
@@ -95,9 +121,12 @@ export default function ProfileEditScreen({ navigation }: any) {
         setAddress(p.address ?? '');
         setWebsite(p.website ?? '');
         setInstagramUrl(p.instagramUrl ?? '');
+        setLinkedinUrlComp(p.linkedinUrl ?? '');
+        setTwitterUrlComp(p.twitterUrl ?? '');
+        setYoutubeUrlComp(p.youtubeUrl ?? '');
         setBio(p.bio ?? '');
         setAboutUs(p.aboutUs ?? '');
-        setPanNumber(p.panNumber ?? '');
+        setPanNumberComp(p.panNumber ?? '');
         setGstNumber(p.gstNumber ?? '');
         setIsGstVerified(!!p.isGstVerified);
         setAvatarUri(p.logoKey ?? undefined);
@@ -112,6 +141,9 @@ export default function ProfileEditScreen({ navigation }: any) {
         setAddress(p.address ?? '');
         setWebsite(p.website ?? '');
         setInstagramUrl(p.instagramUrl ?? '');
+        setLinkedinUrlComp(p.linkedinUrl ?? '');
+        setTwitterUrlComp(p.twitterUrl ?? '');
+        setYoutubeUrlComp(p.youtubeUrl ?? '');
         setBio(p.bio ?? '');
         setAboutUs(p.aboutUs ?? '');
         setAvatarUri(p.logoKey ?? undefined);
@@ -142,6 +174,14 @@ export default function ProfileEditScreen({ navigation }: any) {
           dailyBudget: dailyBudget ? Math.round(parseFloat(dailyBudget) * 100) : null,
           imdbUrl: imdbUrl.trim() || null,
           instagramUrl: instagramUrl.trim() || null,
+          linkedinUrl: linkedinUrl.trim() || null,
+          twitterUrl: twitterUrl.trim() || null,
+          youtubeUrl: youtubeUrl.trim() || null,
+          panNumber: panNumber.trim() || null,
+          bankAccountName: bankAccountName.trim() || null,
+          bankAccountNumber: bankAccountNumber.trim() || null,
+          ifscCode: ifscCode.trim() || null,
+          bankName: bankName.trim() || null,
         });
       } else if (role === 'company') {
         await api.patch('/profile/company', {
@@ -152,9 +192,12 @@ export default function ProfileEditScreen({ navigation }: any) {
           address: address.trim() || null,
           website: website.trim() || null,
           instagramUrl: instagramUrl.trim() || null,
+          linkedinUrl: linkedinUrlComp.trim() || null,
+          twitterUrl: twitterUrlComp.trim() || null,
+          youtubeUrl: youtubeUrlComp.trim() || null,
           bio: bio.trim() || null,
           aboutUs: aboutUs.trim() || null,
-          panNumber: panNumber.trim() || null,
+          panNumber: panNumberComp.trim() || null,
         });
       } else if (role === 'vendor') {
         await api.patch('/profile/vendor', {
@@ -165,6 +208,9 @@ export default function ProfileEditScreen({ navigation }: any) {
           address: address.trim() || null,
           website: website.trim() || null,
           instagramUrl: instagramUrl.trim() || null,
+          linkedinUrl: linkedinUrlComp.trim() || null,
+          twitterUrl: twitterUrlComp.trim() || null,
+          youtubeUrl: youtubeUrlComp.trim() || null,
           bio: bio.trim() || null,
           aboutUs: aboutUs.trim() || null,
         });
@@ -177,6 +223,36 @@ export default function ProfileEditScreen({ navigation }: any) {
       Alert.alert('Error', err?.message ?? 'Failed to save profile');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      Alert.alert('Error', 'All password fields are required');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert('Error', 'New passwords do not match');
+      return;
+    }
+    if (newPassword.length < 8) {
+      Alert.alert('Error', 'Password must be at least 8 characters');
+      return;
+    }
+
+    try {
+      await api.post('/auth/change-password', {
+        currentPassword,
+        newPassword,
+      });
+      Alert.alert('Success', 'Password updated successfully', [
+        { text: 'OK', onPress: () => setShowPasswordSection(false) },
+      ]);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to update password');
     }
   };
 
@@ -441,6 +517,68 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="https://instagram.com/..."
               keyboardType="url"
             />
+            <Input
+              label="LinkedIn URL"
+              value={linkedinUrl}
+              onChangeText={setLinkedinUrl}
+              placeholder="https://linkedin.com/in/..."
+              keyboardType="url"
+            />
+            <Input
+              label="Twitter URL"
+              value={twitterUrl}
+              onChangeText={setTwitterUrl}
+              placeholder="https://twitter.com/..."
+              keyboardType="url"
+            />
+            <Input
+              label="YouTube URL"
+              value={youtubeUrl}
+              onChangeText={setYoutubeUrl}
+              placeholder="https://youtube.com/..."
+              keyboardType="url"
+            />
+
+            {/* PAN & Bank Details */}
+            <Card style={styles.bankCard}>
+              <View style={styles.bankCardHeader}>
+                <Ionicons name="card-outline" size={20} color={Colors.primary} />
+                <Text style={styles.bankCardTitle}>PAN & Bank Details</Text>
+              </View>
+              <Input
+                label="PAN Number"
+                value={panNumber}
+                onChangeText={(t) => setPanNumber(t.toUpperCase())}
+                placeholder="AAAAA1234A"
+                maxLength={10}
+              />
+              <Input
+                label="Bank Account Name"
+                value={bankAccountName}
+                onChangeText={setBankAccountName}
+                placeholder="Account holder name"
+              />
+              <Input
+                label="Bank Account Number"
+                value={bankAccountNumber}
+                onChangeText={setBankAccountNumber}
+                placeholder="Account number"
+                keyboardType="numeric"
+              />
+              <Input
+                label="IFSC Code"
+                value={ifscCode}
+                onChangeText={(t) => setIfscCode(t.toUpperCase())}
+                placeholder="e.g. SBIN0001234"
+                maxLength={11}
+              />
+              <Input
+                label="Bank Name"
+                value={bankName}
+                onChangeText={setBankName}
+                placeholder="e.g. State Bank of India"
+              />
+            </Card>
           </>
         )}
 
@@ -566,22 +704,58 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="https://instagram.com/..."
               keyboardType="url"
             />
+            <Input
+              label="LinkedIn URL"
+              value={linkedinUrlComp}
+              onChangeText={setLinkedinUrlComp}
+              placeholder="https://linkedin.com/company/..."
+              keyboardType="url"
+            />
+            <Input
+              label="Twitter URL"
+              value={twitterUrlComp}
+              onChangeText={setTwitterUrlComp}
+              placeholder="https://twitter.com/..."
+              keyboardType="url"
+            />
+            <Input
+              label="YouTube URL"
+              value={youtubeUrlComp}
+              onChangeText={setYoutubeUrlComp}
+              placeholder="https://youtube.com/..."
+              keyboardType="url"
+            />
 
             <Input
               label="PAN Number"
-              value={panNumber}
-              onChangeText={(t) => setPanNumber(t.toUpperCase())}
+              value={panNumberComp}
+              onChangeText={(t) => setPanNumberComp(t.toUpperCase())}
               placeholder="AAAAA1234A"
               maxLength={10}
+              leftIcon="card-outline"
             />
 
-            {!!gstNumber && (
-              <Input
-                label={isGstVerified ? 'GST Number (Verified)' : 'GST Number (read-only)'}
-                value={gstNumber}
-                onChangeText={() => {}}
-                editable={false}
-              />
+            <Input
+              label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
+              value={gstNumber}
+              onChangeText={isGstVerified ? () => {} : (t) => setGstNumber(t.toUpperCase())}
+              editable={!isGstVerified}
+              placeholder={isGstVerified ? 'Contact admin to change' : 'e.g. 27ABCDE1234F1Z5'}
+              maxLength={15}
+              leftIcon="shield-checkmark-outline"
+            />
+            {!isGstVerified && (
+              <Text style={styles.helpText}>
+                {gstNumber
+                  ? 'GST number will be verified by admin after saving'
+                  : 'GST number is optional. Contact admin for verification after submission'}
+              </Text>
+            )}
+            {isGstVerified && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
+                <Text style={styles.verifiedText}>Verified by Admin</Text>
+              </View>
             )}
 
             <Input
@@ -598,6 +772,82 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="Tell us about your company"
               multiline
             />
+
+            <Input
+              label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
+              value={gstNumber}
+              onChangeText={isGstVerified ? () => {} : (t) => setGstNumber(t.toUpperCase())}
+              editable={!isGstVerified}
+              placeholder={isGstVerified ? 'Contact admin to change' : 'e.g. 27ABCDE1234F1Z5'}
+              maxLength={15}
+              leftIcon="shield-checkmark-outline"
+            />
+            {!isGstVerified && (
+              <Text style={styles.helpText}>
+                {gstNumber
+                  ? 'GST number will be verified by admin after saving'
+                  : 'GST number is optional. Contact admin for verification after submission'}
+              </Text>
+            )}
+            {isGstVerified && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
+                <Text style={styles.verifiedText}>Verified by Admin</Text>
+              </View>
+            )}
+
+            {/* Change Password Section */}
+            <Card style={styles.passwordCard}>
+              <View style={styles.passwordCardHeader}>
+                <Ionicons name="lock-closed-outline" size={20} color={Colors.primary} />
+                <Text style={styles.passwordCardTitle}>Change Password</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.togglePasswordBtn}
+                onPress={() => setShowPasswordSection(!showPasswordSection)}
+              >
+                <Text style={styles.togglePasswordText}>
+                  {showPasswordSection ? 'Hide Password Fields' : 'Change Password'}
+                </Text>
+                <Ionicons
+                  name={showPasswordSection ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.primary}
+                />
+              </TouchableOpacity>
+
+              {showPasswordSection && (
+                <View style={styles.passwordFields}>
+                  <Input
+                    label="Current Password"
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Input
+                    label="New Password"
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Input
+                    label="Confirm New Password"
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Button
+                    title="Update Password"
+                    onPress={handleChangePassword}
+                    loading={saving}
+                    fullWidth
+                  />
+                </View>
+              )}
+            </Card>
           </>
         )}
 
@@ -712,6 +962,27 @@ export default function ProfileEditScreen({ navigation }: any) {
               keyboardType="url"
             />
             <Input
+              label="LinkedIn URL"
+              value={linkedinUrlComp}
+              onChangeText={setLinkedinUrlComp}
+              placeholder="https://linkedin.com/company/..."
+              keyboardType="url"
+            />
+            <Input
+              label="Twitter URL"
+              value={twitterUrlComp}
+              onChangeText={setTwitterUrlComp}
+              placeholder="https://twitter.com/..."
+              keyboardType="url"
+            />
+            <Input
+              label="YouTube URL"
+              value={youtubeUrlComp}
+              onChangeText={setYoutubeUrlComp}
+              placeholder="https://youtube.com/..."
+              keyboardType="url"
+            />
+            <Input
               label="Bio"
               value={bio}
               onChangeText={setBio}
@@ -725,6 +996,82 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="Tell us about your company"
               multiline
             />
+
+            <Input
+              label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
+              value={gstNumber}
+              onChangeText={isGstVerified ? () => {} : (t) => setGstNumber(t.toUpperCase())}
+              editable={!isGstVerified}
+              placeholder={isGstVerified ? 'Contact admin to change' : 'e.g. 27ABCDE1234F1Z5'}
+              maxLength={15}
+              leftIcon="shield-checkmark-outline"
+            />
+            {!isGstVerified && (
+              <Text style={styles.helpText}>
+                {gstNumber
+                  ? 'GST number will be verified by admin after saving'
+                  : 'GST number is optional. Contact admin for verification after submission'}
+              </Text>
+            )}
+            {isGstVerified && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
+                <Text style={styles.verifiedText}>Verified by Admin</Text>
+              </View>
+            )}
+
+            {/* Change Password Section */}
+            <Card style={styles.passwordCard}>
+              <View style={styles.passwordCardHeader}>
+                <Ionicons name="lock-closed-outline" size={20} color={Colors.primary} />
+                <Text style={styles.passwordCardTitle}>Change Password</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.togglePasswordBtn}
+                onPress={() => setShowPasswordSection(!showPasswordSection)}
+              >
+                <Text style={styles.togglePasswordText}>
+                  {showPasswordSection ? 'Hide Password Fields' : 'Change Password'}
+                </Text>
+                <Ionicons
+                  name={showPasswordSection ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={Colors.primary}
+                />
+              </TouchableOpacity>
+
+              {showPasswordSection && (
+                <View style={styles.passwordFields}>
+                  <Input
+                    label="Current Password"
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Input
+                    label="New Password"
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Input
+                    label="Confirm New Password"
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="••••••••"
+                    secureTextEntry
+                  />
+                  <Button
+                    title="Update Password"
+                    onPress={handleChangePassword}
+                    loading={saving}
+                    fullWidth
+                  />
+                </View>
+              )}
+            </Card>
           </>
         )}
 
@@ -795,6 +1142,53 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     marginTop: Spacing.sm,
   },
+  bankCard: {
+    marginTop: Spacing.lg,
+    padding: Spacing.lg,
+  },
+  bankCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  bankCardTitle: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  passwordCard: {
+    marginTop: Spacing.lg,
+    padding: Spacing.lg,
+  },
+  passwordCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  passwordCardTitle: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  togglePasswordBtn: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  togglePasswordText: {
+    ...Typography.body,
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  passwordFields: {
+    gap: Spacing.md,
+  },
   row: {
     flexDirection: 'row',
   },
@@ -850,6 +1244,24 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
+  },
+  helpText: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: Spacing.xs,
+    marginLeft: Spacing.xs,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+    marginLeft: Spacing.xs,
+  },
+  verifiedText: {
+    ...Typography.small,
+    color: Colors.success,
+    fontWeight: '600',
   },
   pickerOptionSelected: {
     backgroundColor: Colors.primaryLight,

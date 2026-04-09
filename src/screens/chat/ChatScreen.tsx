@@ -773,9 +773,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Header
+  // Header - Brand blue to match web frontend
   header: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.primary,
     ...Shadows.sm,
     zIndex: 10,
   },
@@ -795,11 +795,11 @@ const styles = StyleSheet.create({
   },
   headerName: {
     ...Typography.bodyBold,
-    color: Colors.text,
+    color: Colors.surface,  // White text on blue background
   },
   headerStatus: {
     ...Typography.small,
-    color: Colors.textSecondary,
+    color: 'rgba(255, 255, 255, 0.8)',  // Semi-transparent white
   },
   headerActions: {
     flexDirection: 'row',

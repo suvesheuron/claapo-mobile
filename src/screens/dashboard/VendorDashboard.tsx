@@ -6,6 +6,7 @@ import {
   StyleSheet,
   RefreshControl,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,8 +28,11 @@ export default function VendorDashboard() {
   const [companyName, setCompanyName] = useState('Vendor');
   const [bookings, setBookings] = useState<BookingRequest[]>([]);
   const [equipment, setEquipment] = useState<VendorEquipment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actioning, setActioning] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
+    setLoading(true);
     try {
       const profile: any = await getMyProfile();
       if (profile?.vendorProfile?.companyName) {
@@ -52,6 +56,8 @@ export default function VendorDashboard() {
       setEquipment(data);
     } catch {
       // Equipment fetch failed
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -66,6 +72,7 @@ export default function VendorDashboard() {
   }, [fetchData]);
 
   const activeBookings = bookings.filter((b) => b.status === 'accepted' || b.status === 'locked');
+  const pendingBookings = bookings.filter((b) => b.status === 'pending').slice(0, 5);
   const totalEarnings = bookings
     .filter((b) => b.status === 'accepted' || b.status === 'locked' || b.status === 'completed')
     .reduce((sum, b) => sum + (b.rateOffered ?? 0), 0);
@@ -76,12 +83,32 @@ export default function VendorDashboard() {
     { label: 'Total Earnings', value: formatPaise(totalEarnings), icon: 'wallet' as const, color: Colors.success },
   ];
 
-  const recentBookings = bookings.slice(0, 3);
+  const equipmentList = equipment.slice(0, 3);
 
   const quickActions = [
     { label: 'My Equipment', icon: 'cube-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Equipment') },
-    { label: 'Earnings Report', icon: 'trending-up-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('EarningsDashboard') },
+    { label: 'Availability', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Availability') },
+    { label: 'Earnings', icon: 'trending-up-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('EarningsDashboard') },
+    { label: 'Profile', icon: 'person-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Profile') },
   ];
+
+  const handleAction = useCallback(async (bookingId: string, action: 'accept' | 'decline') => {
+    setActioning(bookingId);
+    try {
+      const { acceptBooking, declineBooking } = await import('../../api/endpoints/bookings');
+      if (action === 'accept') {
+        await acceptBooking(bookingId);
+      } else {
+        await declineBooking(bookingId);
+      }
+      // Refresh bookings after action
+      await fetchData();
+    } catch (error) {
+      console.error('Booking action failed:', error);
+    } finally {
+      setActioning(null);
+    }
+  }, [fetchData]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -139,54 +166,124 @@ export default function VendorDashboard() {
       {/* Calendar Widget (kept prominently visible) */}
       <View style={styles.calendarSection}>
         <Text style={styles.sectionTitle}>Calendar</Text>
-        <CalendarWidget onPressViewSchedule={() => navigation.navigate('Availability')} />
+        <CalendarWidget 
+          onPressViewSchedule={() => navigation.navigate('Availability')}
+          onDatePress={(dateStr) => navigation.navigate('Availability', { selectedDate: dateStr })}
+        />
       </View>
 
       {/* Stats Row */}
       <View style={styles.statsRow}>
-        {stats.map((stat, index) => (
-          <View key={index} style={styles.statCard}>
-            <Ionicons name={stat.icon} size={20} color={stat.color} />
-            <Text style={styles.statValue}>{stat.value}</Text>
-            <Text style={styles.statLabel}>{stat.label}</Text>
-          </View>
-        ))}
+        {loading ? (
+          [1, 2, 3].map(i => (
+            <View key={i} style={styles.statCardLoading}>
+              <ActivityIndicator size="small" color={Colors.primary} />
+            </View>
+          ))
+        ) : (
+          stats.map((stat, index) => (
+            <View key={index} style={styles.statCard}>
+              <Ionicons name={stat.icon} size={20} color={stat.color} />
+              <Text style={styles.statValue}>{stat.value}</Text>
+              <Text style={styles.statLabel}>{stat.label}</Text>
+            </View>
+          ))
+        )}
       </View>
 
-      {/* Recent Bookings */}
+      {/* Booking Requests - Pending */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Bookings</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Bookings')}>
-            <Text style={styles.seeAll}>See All</Text>
-          </TouchableOpacity>
+          <Text style={styles.sectionTitle}>Booking Requests</Text>
+          {pendingBookings.length > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{pendingBookings.length}</Text>
+            </View>
+          )}
         </View>
-        {recentBookings.length === 0 ? (
+        {loading ? (
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+          </View>
+        ) : pendingBookings.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No bookings yet</Text>
+            <Text style={styles.emptyText}>No pending booking requests</Text>
           </View>
         ) : (
-          recentBookings.map((booking) => (
-            <TouchableOpacity
-              key={booking.id}
-              style={styles.bookingCard}
-              onPress={() => navigation.navigate('Bookings', { screen: 'BookingDetail', params: { bookingId: booking.id, booking } })}
-              activeOpacity={0.7}
-            >
-              <View style={styles.bookingLeft}>
+          pendingBookings.map((booking) => (
+            <View key={booking.id} style={styles.bookingCard}>
+              <View style={styles.bookingContent}>
                 <Text style={styles.bookingTitle}>{getBookingTitle(booking)}</Text>
-                <Text style={styles.bookingClient}>{getBookingClient(booking)}</Text>
+                <Text style={styles.bookingClient}>
+                  {getBookingClient(booking)}
+                  {booking.rateOffered ? ` · ${formatPaise(booking.rateOffered)}` : ''}
+                </Text>
                 <Text style={styles.bookingDate}>
                   {booking.shootDates?.[0]
-                    ? new Date(booking.shootDates[0]).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                    ? new Date(booking.shootDates[0]).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
                     : '--'}
                 </Text>
               </View>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusBg(booking.status) }]}>
-                <Text style={[styles.statusText, { color: getStatusColor(booking.status) }]}>
-                  {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
+              <View style={styles.bookingActions}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.acceptBtn, actioning === booking.id && styles.actionBtnDisabled]}
+                  onPress={() => handleAction(booking.id, 'accept')}
+                  disabled={actioning !== null}
+                >
+                  <Text style={styles.actionBtnText}>Accept</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.declineBtn, actioning === booking.id && styles.actionBtnDisabled]}
+                  onPress={() => handleAction(booking.id, 'decline')}
+                  disabled={actioning !== null}
+                >
+                  <Text style={[styles.actionBtnText, styles.declineBtnText]}>Decline</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))
+        )}
+        {pendingBookings.length > 0 && (
+          <TouchableOpacity onPress={() => navigation.navigate('Bookings')} style={styles.seeAllBtn}>
+            <Text style={styles.seeAllBtnText}>View All Bookings</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Equipment Summary */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Equipment</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Equipment')}>
+            <Text style={styles.seeAll}>See All</Text>
+          </TouchableOpacity>
+        </View>
+        {loading ? (
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+          </View>
+        ) : equipmentList.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Ionicons name="cube-outline" size={32} color={Colors.textTertiary} />
+            <Text style={styles.emptyText}>No equipment yet. Add your first item!</Text>
+          </View>
+        ) : (
+          equipmentList.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={styles.equipmentCard}
+              onPress={() => navigation.navigate('Equipment')}
+              activeOpacity={0.7}
+            >
+              <View style={styles.equipmentLeft}>
+                <Text style={styles.equipmentName}>{item.name}</Text>
+                <Text style={styles.equipmentRate}>
+                  {item.dailyBudget != null
+                    ? formatPaise(item.dailyBudget) + '/day'
+                    : 'Price on request'}
                 </Text>
               </View>
+              <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
             </TouchableOpacity>
           ))
         )}
@@ -280,6 +377,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 2,
   },
+  statCardLoading: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 70,
+    ...Shadows.sm,
+  },
   section: {
     marginBottom: Spacing.xl,
   },
@@ -294,37 +401,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.text,
   },
+  badge: {
+    backgroundColor: Colors.error,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.surface,
+  },
   seeAll: {
     fontSize: 14,
     fontWeight: '600',
     color: Colors.primary,
   },
-  bookingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  loadingCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadius,
-    padding: Spacing.lg,
-    marginBottom: Spacing.sm,
+    padding: Spacing.xl,
+    alignItems: 'center',
     ...Shadows.sm,
-  },
-  bookingLeft: {
-    flex: 1,
-  },
-  bookingTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  bookingClient: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  bookingDate: {
-    fontSize: 12,
-    color: Colors.textTertiary,
-    marginTop: 2,
   },
   emptyCard: {
     backgroundColor: Colors.surface,
@@ -336,6 +437,94 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 14,
     color: Colors.textSecondary,
+    marginTop: Spacing.sm,
+  },
+  bookingCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.lg,
+    marginBottom: Spacing.sm,
+    ...Shadows.sm,
+  },
+  bookingContent: {
+    marginBottom: Spacing.md,
+  },
+  bookingTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.text,
+    marginBottom: 4,
+  },
+  bookingClient: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginBottom: 4,
+  },
+  bookingDate: {
+    fontSize: 12,
+    color: Colors.textTertiary,
+  },
+  bookingActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  actionBtn: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: Spacing.borderRadius,
+    alignItems: 'center',
+  },
+  acceptBtn: {
+    backgroundColor: Colors.success,
+  },
+  declineBtn: {
+    backgroundColor: Colors.borderLight,
+  },
+  actionBtnDisabled: {
+    opacity: 0.5,
+  },
+  actionBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.surface,
+  },
+  declineBtnText: {
+    color: Colors.textSecondary,
+  },
+  seeAllBtn: {
+    marginTop: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    paddingVertical: Spacing.sm,
+    alignItems: 'center',
+  },
+  seeAllBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  equipmentCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.lg,
+    marginBottom: Spacing.sm,
+    ...Shadows.sm,
+  },
+  equipmentLeft: {
+    flex: 1,
+  },
+  equipmentName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  equipmentRate: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
   statusBadge: {
     paddingHorizontal: Spacing.sm,

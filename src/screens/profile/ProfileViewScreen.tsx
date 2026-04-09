@@ -15,9 +15,17 @@ import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
+import CircularProfileBadge from '../../components/CircularProfileBadge';
 import { getMyProfile } from '../../api/endpoints/profile';
 import { getReviewsForUser } from '../../api/endpoints/reviews';
 import { useAuthStore } from '../../stores/authStore';
+import {
+  calculateIndividualCompletion,
+  calculateCompanyCompletion,
+  calculateVendorCompletion,
+  getProfileImprovementTips,
+  getCompletionStatus,
+} from '../../utils/profileCompletion';
 import type {
   User,
   IndividualProfile,
@@ -33,6 +41,8 @@ export default function ProfileViewScreen({ navigation }: any) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [profileScore, setProfileScore] = useState(0);
+  const [improvementTips, setImprovementTips] = useState<string[]>([]);
 
   const fetchProfile = useCallback(async () => {
     setLoading(true);
@@ -40,6 +50,133 @@ export default function ProfileViewScreen({ navigation }: any) {
     try {
       const data = await getMyProfile() as any;
       setProfile(data);
+
+      // Calculate profile completion
+      const role = authUser?.role;
+      let score = 0;
+      let tips: string[] = [];
+
+      if (role === 'individual' && data.individualProfile) {
+        const ind = data.individualProfile;
+        score = calculateIndividualCompletion({
+          displayName: ind.displayName ?? null,
+          bio: ind.bio ?? null,
+          aboutMe: ind.aboutMe ?? null,
+          skills: ind.skills ?? [],
+          genre: ind.genre ?? null,
+          locationCity: ind.locationCity ?? null,
+          locationState: ind.locationState ?? null,
+          dailyBudget: ind.dailyBudget ?? null,
+          imdbUrl: ind.imdbUrl ?? null,
+          instagramUrl: ind.instagramUrl ?? null,
+          linkedinUrl: ind.linkedinUrl ?? null,
+          twitterUrl: ind.twitterUrl ?? null,
+          youtubeUrl: ind.youtubeUrl ?? null,
+          panNumber: ind.panNumber ?? null,
+          bankAccountName: ind.bankAccountName ?? null,
+          bankAccountNumber: ind.bankAccountNumber ?? null,
+          ifscCode: ind.ifscCode ?? null,
+          bankName: ind.bankName ?? null,
+          avatarKey: ind.avatarKey ?? null,
+        });
+        tips = getProfileImprovementTips('individual', {
+          displayName: ind.displayName ?? null,
+          bio: ind.bio ?? null,
+          aboutMe: ind.aboutMe ?? null,
+          skills: ind.skills ?? [],
+          genre: ind.genre ?? null,
+          locationCity: ind.locationCity ?? null,
+          locationState: ind.locationState ?? null,
+          dailyBudget: ind.dailyBudget ?? null,
+          imdbUrl: ind.imdbUrl ?? null,
+          instagramUrl: ind.instagramUrl ?? null,
+          linkedinUrl: ind.linkedinUrl ?? null,
+          twitterUrl: ind.twitterUrl ?? null,
+          youtubeUrl: ind.youtubeUrl ?? null,
+          panNumber: ind.panNumber ?? null,
+          bankAccountName: ind.bankAccountName ?? null,
+          bankAccountNumber: ind.bankAccountNumber ?? null,
+          ifscCode: ind.ifscCode ?? null,
+          bankName: ind.bankName ?? null,
+          avatarKey: ind.avatarKey ?? null,
+        });
+      } else if (role === 'company' && data.companyProfile) {
+        const comp = data.companyProfile;
+        score = calculateCompanyCompletion({
+          companyName: comp.companyName ?? null,
+          locationCity: comp.locationCity ?? null,
+          locationState: comp.locationState ?? null,
+          bio: comp.bio ?? null,
+          aboutUs: comp.aboutUs ?? null,
+          companyType: comp.companyType ?? null,
+          website: comp.website ?? null,
+          instagramUrl: comp.instagramUrl ?? null,
+          linkedinUrl: comp.linkedinUrl ?? null,
+          twitterUrl: comp.twitterUrl ?? null,
+          youtubeUrl: comp.youtubeUrl ?? null,
+          address: comp.address ?? null,
+          panNumber: comp.panNumber ?? null,
+          gstNumber: comp.gstNumber ?? null,
+          isGstVerified: comp.isGstVerified,
+          logoKey: comp.logoKey ?? null,
+        });
+        tips = getProfileImprovementTips('company', {
+          companyName: comp.companyName ?? null,
+          locationCity: comp.locationCity ?? null,
+          locationState: comp.locationState ?? null,
+          bio: comp.bio ?? null,
+          aboutUs: comp.aboutUs ?? null,
+          companyType: comp.companyType ?? null,
+          website: comp.website ?? null,
+          instagramUrl: comp.instagramUrl ?? null,
+          linkedinUrl: comp.linkedinUrl ?? null,
+          twitterUrl: comp.twitterUrl ?? null,
+          youtubeUrl: comp.youtubeUrl ?? null,
+          address: comp.address ?? null,
+          panNumber: comp.panNumber ?? null,
+          gstNumber: comp.gstNumber ?? null,
+          isGstVerified: comp.isGstVerified,
+          logoKey: comp.logoKey ?? null,
+        });
+      } else if (role === 'vendor' && data.vendorProfile) {
+        const vend = data.vendorProfile;
+        score = calculateVendorCompletion({
+          companyName: vend.companyName ?? null,
+          vendorServiceCategory: vend.vendorServiceCategory ?? null,
+          locationCity: vend.locationCity ?? null,
+          locationState: vend.locationState ?? null,
+          bio: vend.bio ?? null,
+          aboutUs: vend.aboutUs ?? null,
+          website: vend.website ?? null,
+          instagramUrl: vend.instagramUrl ?? null,
+          linkedinUrl: vend.linkedinUrl ?? null,
+          twitterUrl: vend.twitterUrl ?? null,
+          youtubeUrl: vend.youtubeUrl ?? null,
+          gstNumber: vend.gstNumber ?? null,
+          isGstVerified: vend.isGstVerified,
+          logoKey: vend.logoKey ?? null,
+        });
+        tips = getProfileImprovementTips('vendor', {
+          companyName: vend.companyName ?? null,
+          vendorServiceCategory: vend.vendorServiceCategory ?? null,
+          locationCity: vend.locationCity ?? null,
+          locationState: vend.locationState ?? null,
+          bio: vend.bio ?? null,
+          aboutUs: vend.aboutUs ?? null,
+          website: vend.website ?? null,
+          instagramUrl: vend.instagramUrl ?? null,
+          linkedinUrl: vend.linkedinUrl ?? null,
+          twitterUrl: vend.twitterUrl ?? null,
+          youtubeUrl: vend.youtubeUrl ?? null,
+          gstNumber: vend.gstNumber ?? null,
+          isGstVerified: vend.isGstVerified,
+          logoKey: vend.logoKey ?? null,
+        });
+      }
+
+      setProfileScore(score);
+      setImprovementTips(tips);
+
       if (authUser?.role === 'individual' || authUser?.role === 'vendor') {
         try {
           const rev = await getReviewsForUser(authUser.id);
@@ -126,28 +263,53 @@ export default function ProfileViewScreen({ navigation }: any) {
         {/* Individual Profile */}
         {role === 'individual' && ind && (
           <>
-            <View style={styles.avatarSection}>
-              <Avatar
-                src={ind.avatarKey ?? undefined}
-                name={ind.displayName}
-                size="lg"
-                style={styles.avatar}
-              />
+            <Card style={styles.profileCard}>
+              {/* Gradient Banner */}
+              <View style={styles.gradientBanner} />
+
+              {/* Avatar */}
+              <View style={styles.avatarContainer}>
+                <Avatar
+                  src={ind.avatarKey ?? undefined}
+                  name={ind.displayName}
+                  size="lg"
+                  style={styles.avatar}
+                />
+              </View>
+
+              {/* Info */}
               <Text style={styles.displayName}>{ind.displayName}</Text>
               {ind.bio && <Text style={styles.bio}>{ind.bio}</Text>}
-              {ind.profileScore > 0 && (
-                <View style={styles.scoreRow}>
-                  <Ionicons name="star" size={16} color={Colors.warning} />
-                  <Text style={styles.scoreText}>
-                    Profile Score: {ind.profileScore}%
-                  </Text>
+              {ind.genre && (
+                <View style={styles.genreChip}>
+                  <Ionicons name="film-outline" size={14} color={Colors.primary} />
+                  <Text style={styles.genreText}>{ind.genre}</Text>
                 </View>
               )}
-            </View>
+            </Card>
+
+            {/* Profile Completion - Moved below profile card */}
+            <Card style={styles.completionCard}>
+              <CircularProfileBadge percentage={profileScore} size="md" />
+              {improvementTips.length > 0 && (
+                <View style={styles.tipsSection}>
+                  <Text style={styles.tipsLabel}>Quick Tips:</Text>
+                  {improvementTips.slice(0, 2).map((tip, idx) => (
+                    <View key={idx} style={styles.tipItem}>
+                      <Ionicons name="ellipse" size={16} color={Colors.primary} />
+                      <Text style={styles.tipText}>{tip}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </Card>
 
             {ind.skills.length > 0 && (
               <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>Skills</Text>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="briefcase-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Skills</Text>
+                </View>
                 <View style={styles.chipsRow}>
                   {ind.skills.map((skill, i) => (
                     <View key={i} style={styles.chip}>
@@ -159,7 +321,10 @@ export default function ProfileViewScreen({ navigation }: any) {
             )}
 
             <Card style={styles.section}>
-              <Text style={styles.sectionLabel}>Details</Text>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="person-outline" size={18} color={Colors.primary} />
+                <Text style={styles.sectionLabel}>Personal Information</Text>
+              </View>
               {(ind.locationCity || ind.locationState) && (
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
@@ -172,15 +337,59 @@ export default function ProfileViewScreen({ navigation }: any) {
                 <View style={styles.detailRow}>
                   <Ionicons name="cash-outline" size={18} color={Colors.textTertiary} />
                   <Text style={styles.detailText}>
-                    Daily Budget: ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
+                    Daily Rate: ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
                   </Text>
+                </View>
+              )}
+              {ind.panNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>PAN: {ind.panNumber}</Text>
                 </View>
               )}
             </Card>
 
-            {(ind.imdbUrl || ind.instagramUrl) && (
+            {/* Bank Details */}
+            {(ind.bankAccountName || ind.bankAccountNumber || ind.ifscCode) && (
               <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>Links</Text>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                </View>
+                {ind.bankAccountName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="person-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account Name: {ind.bankAccountName}</Text>
+                  </View>
+                )}
+                {ind.bankAccountNumber && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account No: {ind.bankAccountNumber}</Text>
+                  </View>
+                )}
+                {ind.ifscCode && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="business-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>IFSC: {ind.ifscCode}</Text>
+                  </View>
+                )}
+                {ind.bankName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="home-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Bank: {ind.bankName}</Text>
+                  </View>
+                )}
+              </Card>
+            )}
+
+            {/* Social Links */}
+            {(ind.imdbUrl || ind.instagramUrl || ind.linkedinUrl || ind.twitterUrl || ind.youtubeUrl) && (
+              <Card style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Portfolio & Social Links</Text>
+                </View>
                 {ind.imdbUrl && (
                   <TouchableOpacity
                     style={styles.linkRow}
@@ -201,6 +410,36 @@ export default function ProfileViewScreen({ navigation }: any) {
                     <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
                   </TouchableOpacity>
                 )}
+                {ind.linkedinUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(ind.linkedinUrl!)}
+                  >
+                    <Ionicons name="logo-linkedin" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>LinkedIn</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {ind.twitterUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(ind.twitterUrl!)}
+                  >
+                    <Ionicons name="logo-twitter" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Twitter</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {ind.youtubeUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(ind.youtubeUrl!)}
+                  >
+                    <Ionicons name="logo-youtube" size={18} color={Colors.error} />
+                    <Text style={styles.linkText}>YouTube</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
               </Card>
             )}
           </>
@@ -209,30 +448,64 @@ export default function ProfileViewScreen({ navigation }: any) {
         {/* Company Profile */}
         {role === 'company' && comp && (
           <>
-            <View style={styles.avatarSection}>
-              <Avatar
-                src={comp.logoKey ?? undefined}
-                name={comp.companyName}
-                size="lg"
-                style={styles.avatar}
-              />
+            <Card style={styles.profileCard}>
+              {/* Gradient Banner */}
+              <View style={styles.gradientBanner} />
+
+              {/* Avatar */}
+              <View style={styles.avatarContainer}>
+                <Avatar
+                  src={comp.logoKey ?? undefined}
+                  name={comp.companyName}
+                  size="lg"
+                  style={styles.avatar}
+                />
+              </View>
+
+              {/* Info */}
               <Text style={styles.displayName}>{comp.companyName}</Text>
               {comp.companyType && (
-                <View style={styles.chip}>
+                <View style={styles.companyTypeChip}>
+                  <Ionicons name="business-outline" size={14} color={Colors.primary} />
                   <Text style={styles.chipText}>{comp.companyType}</Text>
                 </View>
               )}
               {comp.bio && <Text style={styles.bio}>{comp.bio}</Text>}
-            </View>
+            </Card>
+
+            {/* Profile Completion */}
+            <Card style={styles.completionCard}>
+              <CircularProfileBadge percentage={profileScore} size="md" />
+              {improvementTips.length > 0 && (
+                <View style={styles.tipsSection}>
+                  <Text style={styles.tipsLabel}>Quick Tips:</Text>
+                  {improvementTips.slice(0, 2).map((tip, idx) => (
+                    <View key={idx} style={styles.tipItem}>
+                      <Ionicons name="ellipse" size={16} color={Colors.primary} />
+                      <Text style={styles.tipText}>{tip}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </Card>
 
             <Card style={styles.section}>
-              <Text style={styles.sectionLabel}>Details</Text>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                <Text style={styles.sectionLabel}>Company Information</Text>
+              </View>
               <View style={styles.detailRow}>
                 <Ionicons name="shield-checkmark-outline" size={18} color={comp.isGstVerified ? Colors.success : Colors.textTertiary} />
                 <Text style={styles.detailText}>
                   GST: {comp.isGstVerified ? 'Verified' : 'Not Verified'}
                 </Text>
               </View>
+              {comp.panNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>PAN: {comp.panNumber}</Text>
+                </View>
+              )}
               {(comp.locationCity || comp.locationState) && (
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
@@ -243,26 +516,78 @@ export default function ProfileViewScreen({ navigation }: any) {
               )}
               {comp.address && (
                 <View style={styles.detailRow}>
-                  <Ionicons name="business-outline" size={18} color={Colors.textTertiary} />
+                  <Ionicons name="home-outline" size={18} color={Colors.textTertiary} />
                   <Text style={styles.detailText}>{comp.address}</Text>
                 </View>
               )}
-              {comp.website && (
-                <TouchableOpacity
-                  style={styles.detailRow}
-                  onPress={() => openUrl(comp.website!)}
-                >
-                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                  <Text style={[styles.detailText, { color: Colors.primary }]}>
-                    {comp.website}
-                  </Text>
-                </TouchableOpacity>
-              )}
             </Card>
+
+            {/* Social Links */}
+            {(comp.website || comp.instagramUrl || comp.linkedinUrl || comp.twitterUrl || comp.youtubeUrl) && (
+              <Card style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Online Presence</Text>
+                </View>
+                {comp.website && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.website!)}
+                  >
+                    <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Website</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.instagramUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.instagramUrl!)}
+                  >
+                    <Ionicons name="logo-instagram" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Instagram</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.linkedinUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.linkedinUrl!)}
+                  >
+                    <Ionicons name="logo-linkedin" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>LinkedIn</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.twitterUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.twitterUrl!)}
+                  >
+                    <Ionicons name="logo-twitter" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Twitter</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.youtubeUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.youtubeUrl!)}
+                  >
+                    <Ionicons name="logo-youtube" size={18} color={Colors.error} />
+                    <Text style={styles.linkText}>YouTube</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+              </Card>
+            )}
 
             {comp.aboutUs && (
               <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>About</Text>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>About Company</Text>
+                </View>
                 <Text style={styles.aboutText}>{comp.aboutUs}</Text>
               </Card>
             )}
@@ -272,28 +597,64 @@ export default function ProfileViewScreen({ navigation }: any) {
         {/* Vendor Profile */}
         {role === 'vendor' && vend && (
           <>
-            <View style={styles.avatarSection}>
-              <Avatar
-                src={vend.logoKey ?? undefined}
-                name={vend.companyName}
-                size="lg"
-                style={styles.avatar}
-              />
-              <Text style={styles.displayName}>{vend.companyName}</Text>
-              <View style={styles.chip}>
-                <Text style={styles.chipText}>{vend.vendorType}</Text>
+            <Card style={styles.profileCard}>
+              {/* Gradient Banner */}
+              <View style={styles.gradientBanner} />
+
+              {/* Avatar */}
+              <View style={styles.avatarContainer}>
+                <Avatar
+                  src={vend.logoKey ?? undefined}
+                  name={vend.companyName}
+                  size="lg"
+                  style={styles.avatar}
+                />
               </View>
+
+              {/* Info */}
+              <Text style={styles.displayName}>{vend.companyName}</Text>
+              {vend.vendorServiceCategory && (
+                <View style={styles.companyTypeChip}>
+                  <Ionicons name="cube-outline" size={14} color={Colors.primary} />
+                  <Text style={styles.chipText}>{vend.vendorServiceCategory}</Text>
+                </View>
+              )}
               {vend.bio && <Text style={styles.bio}>{vend.bio}</Text>}
-            </View>
+            </Card>
+
+            {/* Profile Completion */}
+            <Card style={styles.completionCard}>
+              <CircularProfileBadge percentage={profileScore} size="md" />
+              {improvementTips.length > 0 && (
+                <View style={styles.tipsSection}>
+                  <Text style={styles.tipsLabel}>Quick Tips:</Text>
+                  {improvementTips.slice(0, 2).map((tip, idx) => (
+                    <View key={idx} style={styles.tipItem}>
+                      <Ionicons name="ellipse" size={16} color={Colors.primary} />
+                      <Text style={styles.tipText}>{tip}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </Card>
 
             <Card style={styles.section}>
-              <Text style={styles.sectionLabel}>Details</Text>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                <Text style={styles.sectionLabel}>Business Information</Text>
+              </View>
               <View style={styles.detailRow}>
                 <Ionicons name="shield-checkmark-outline" size={18} color={vend.isGstVerified ? Colors.success : Colors.textTertiary} />
                 <Text style={styles.detailText}>
                   GST: {vend.isGstVerified ? 'Verified' : 'Not Verified'}
                 </Text>
               </View>
+              {vend.gstNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>GSTIN: {vend.gstNumber}</Text>
+                </View>
+              )}
               {(vend.locationCity || vend.locationState) && (
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
@@ -304,26 +665,78 @@ export default function ProfileViewScreen({ navigation }: any) {
               )}
               {vend.address && (
                 <View style={styles.detailRow}>
-                  <Ionicons name="business-outline" size={18} color={Colors.textTertiary} />
+                  <Ionicons name="home-outline" size={18} color={Colors.textTertiary} />
                   <Text style={styles.detailText}>{vend.address}</Text>
                 </View>
               )}
-              {vend.website && (
-                <TouchableOpacity
-                  style={styles.detailRow}
-                  onPress={() => openUrl(vend.website!)}
-                >
-                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                  <Text style={[styles.detailText, { color: Colors.primary }]}>
-                    {vend.website}
-                  </Text>
-                </TouchableOpacity>
-              )}
             </Card>
+
+            {/* Social Links */}
+            {(vend.website || vend.instagramUrl || vend.linkedinUrl || vend.twitterUrl || vend.youtubeUrl) && (
+              <Card style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Online Presence</Text>
+                </View>
+                {vend.website && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.website!)}
+                  >
+                    <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Website</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.instagramUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.instagramUrl!)}
+                  >
+                    <Ionicons name="logo-instagram" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Instagram</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.linkedinUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.linkedinUrl!)}
+                  >
+                    <Ionicons name="logo-linkedin" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>LinkedIn</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.twitterUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.twitterUrl!)}
+                  >
+                    <Ionicons name="logo-twitter" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Twitter</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.youtubeUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.youtubeUrl!)}
+                  >
+                    <Ionicons name="logo-youtube" size={18} color={Colors.error} />
+                    <Text style={styles.linkText}>YouTube</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+              </Card>
+            )}
 
             {vend.aboutUs && (
               <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>About</Text>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>About Business</Text>
+                </View>
                 <Text style={styles.aboutText}>{vend.aboutUs}</Text>
               </Card>
             )}
@@ -370,6 +783,7 @@ export default function ProfileViewScreen({ navigation }: any) {
             icon="create-outline"
             fullWidth
             variant="secondary"
+            size="lg"
           />
           <View style={styles.actionSpacer} />
           {(role === 'company' || role === 'vendor') && (
@@ -380,6 +794,7 @@ export default function ProfileViewScreen({ navigation }: any) {
                 icon="people-outline"
                 fullWidth
                 variant="outline"
+                size="lg"
               />
               <View style={styles.actionSpacer} />
             </>
@@ -390,6 +805,7 @@ export default function ProfileViewScreen({ navigation }: any) {
             icon="settings-outline"
             fullWidth
             variant="outline"
+            size="lg"
           />
           <View style={styles.actionSpacer} />
           <Button
@@ -398,6 +814,7 @@ export default function ProfileViewScreen({ navigation }: any) {
             icon="log-out-outline"
             fullWidth
             variant="danger"
+            size="lg"
           />
         </View>
       </ScrollView>
@@ -425,15 +842,26 @@ const styles = StyleSheet.create({
     color: Colors.error,
     marginBottom: Spacing.lg,
   },
-  avatarSection: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xxl,
-  },
   avatar: {
     width: 96,
     height: 96,
     borderRadius: 48,
     marginBottom: Spacing.lg,
+  },
+  profileCard: {
+    marginBottom: Spacing.lg,
+    padding: 0,
+    overflow: 'hidden',
+  },
+  gradientBanner: {
+    height: 100,
+    backgroundColor: Colors.primary,
+    borderBottomLeftRadius: Spacing.borderRadiusLg,
+    borderBottomRightRadius: Spacing.borderRadiusLg,
+  },
+  avatarContainer: {
+    alignItems: 'center',
+    marginTop: -48,
   },
   displayName: {
     ...Typography.h1,
@@ -448,18 +876,105 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     paddingHorizontal: Spacing.xxl,
   },
-  scoreRow: {
+  genreChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.md,
+    gap: Spacing.xs,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusFull,
+    marginTop: Spacing.sm,
   },
-  scoreText: {
+  genreText: {
+    ...Typography.small,
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  companyTypeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusFull,
+    marginTop: Spacing.sm,
+  },
+  completionCard: {
+    marginBottom: Spacing.lg,
+    padding: Spacing.lg,
+  },
+  completionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  completionLabel: {
     ...Typography.captionBold,
-    color: Colors.warning,
-    marginLeft: Spacing.xs,
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  completionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  completionInfo: {
+    minWidth: 80,
+  },
+  completionPercentage: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  completionStatus: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  progressBarBg: {
+    flex: 1,
+    height: 8,
+    backgroundColor: Colors.borderLight,
+    borderRadius: Spacing.borderRadiusFull,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: Spacing.borderRadiusFull,
+  },
+  tipsSection: {
+    marginTop: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  tipsLabel: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  tipItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
+  tipText: {
+    ...Typography.caption,
+    color: Colors.text,
+    flex: 1,
   },
   section: {
     marginBottom: Spacing.lg,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   sectionLabel: {
     ...Typography.captionBold,

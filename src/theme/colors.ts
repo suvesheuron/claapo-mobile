@@ -5,13 +5,16 @@
  */
 export const Colors = {
   primary: '#3B5BDB',
-  primaryDark: '#364FC7',
+  primaryDark: '#2F4AC2',
+  primaryDarker: '#253D99',
   primaryLight: '#EEF2FF',
+  primaryLighter: '#E0E7FF',
   accent: '#F4C430',
+  accentDark: '#D97706',
   accentLight: '#FEF3C7',
   background: '#F3F4F6',
   surface: '#FFFFFF',
-  surfaceMuted: '#F3F4F6',
+  surfaceMuted: '#F9FAFB',
   text: '#171717',
   textSecondary: '#667781',
   textTertiary: '#8696A0',
@@ -25,6 +28,28 @@ export const Colors = {
   warningLight: '#FEF3C7',
   info: '#3B5BDB',
   infoLight: '#EEF2FF',
+  
+  // ✅ NEW: Gradient colors for premium look
+  gradients: {
+    primary: ['#3B5BDB', '#2F4AC2'],
+    success: ['#22C55E', '#16A34A'],
+    warning: ['#F4C430', '#D97706'],
+    error: ['#F40F02', '#DC2626'],
+    brand: ['#3B5BDB', '#7C3AED'],
+    sunset: ['#F4C430', '#F40F02'],
+    ocean: ['#3B5BDB', '#06B6D4'],
+  },
+  
+  // ✅ NEW: Semantic status colors with better contrast
+  status: {
+    pending: { bg: '#FEF3C7', text: '#92400E', border: '#FCD34D' },
+    accepted: { bg: '#DBEAFE', text: '#1E40AF', border: '#93C5FD' },
+    locked: { bg: '#C7D2FE', text: '#3730A3', border: '#818CF8' },
+    declined: { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' },
+    completed: { bg: '#D1FAE5', text: '#065F46', border: '#6EE7B7' },
+    cancelled: { bg: '#F3F4F6', text: '#374151', border: '#D1D5DB' },
+  },
+  
   // Glass theme (light frosted glass, same brand palette)
   glass: 'rgba(255, 255, 255, 0.72)',
   glassBorder: 'rgba(255, 255, 255, 0.45)',

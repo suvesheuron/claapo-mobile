@@ -34,12 +34,15 @@ const statusColors: Record<InvoiceStatus, { text: string; bg: string }> = {
   cancelled: { text: Colors.statusCancelled, bg: Colors.statusCancelledBg },
 };
 
-export default function InvoicesListScreen({ navigation }: any) {
+export default function InvoicesListScreen({ navigation, route }: any) {
   const user = useAuthStore((s) => s.user);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<InvoiceStatus | 'all'>('all');
+  
+  // Get issuedOn date from route params (when navigated from calendar date click)
+  const issuedOnDate = route?.params?.issuedOn ?? null;
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true);
@@ -65,6 +68,15 @@ export default function InvoicesListScreen({ navigation }: any) {
     activeTab === 'all'
       ? invoices
       : invoices.filter((inv) => inv.status === activeTab);
+  
+  // Filter by issuedOn date if provided (from calendar date click)
+  const filteredByDate = issuedOnDate
+    ? filtered.filter((inv) => {
+        const invDate = new Date(inv.createdAt);
+        const invDateKey = `${invDate.getFullYear()}-${String(invDate.getMonth() + 1).padStart(2, '0')}-${String(invDate.getDate()).padStart(2, '0')}`;
+        return invDateKey === issuedOnDate;
+      })
+    : filtered;
 
   const getDisplayName = (inv: Invoice): string => {
     if (inv.issuer?.individualProfile) return inv.issuer.individualProfile.displayName;
@@ -143,6 +155,19 @@ export default function InvoicesListScreen({ navigation }: any) {
         })}
       </View>
 
+      {/* Date Filter Header (when navigated from calendar) */}
+      {issuedOnDate && (
+        <View style={styles.dateFilterHeader}>
+          <Ionicons name="calendar-outline" size={20} color={Colors.primary} />
+          <Text style={styles.dateFilterText}>
+            Invoices issued on {new Date(issuedOnDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+          </Text>
+          <TouchableOpacity onPress={() => navigation.setParams({ issuedOn: undefined })}>
+            <Ionicons name="close-circle" size={20} color={Colors.textTertiary} />
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Content */}
       {loading ? (
         <View style={styles.center}>
@@ -155,15 +180,15 @@ export default function InvoicesListScreen({ navigation }: any) {
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
-      ) : filtered.length === 0 ? (
+      ) : filteredByDate.length === 0 ? (
         <EmptyState
           icon="receipt-outline"
-          title="No invoices"
-          subtitle="Your invoices will appear here"
+          title={issuedOnDate ? 'No invoices on this date' : 'No invoices'}
+          subtitle={issuedOnDate ? 'No invoices were issued on this specific date' : 'Your invoices will appear here'}
         />
       ) : (
         <FlatList
-          data={filtered}
+          data={filteredByDate}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
@@ -214,6 +239,21 @@ const styles = StyleSheet.create({
   tabTextActive: {
     ...Typography.captionBold,
     color: Colors.primary,
+  },
+  dateFilterHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  dateFilterText: {
+    ...Typography.caption,
+    color: Colors.primary,
+    fontWeight: '600',
+    flex: 1,
   },
   list: {
     padding: Spacing.screenPadding,

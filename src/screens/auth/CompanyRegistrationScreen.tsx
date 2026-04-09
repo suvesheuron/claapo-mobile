@@ -75,7 +75,7 @@ export default function CompanyRegistrationScreen() {
       toast.show({
         type: 'success',
         text1: 'Account Created',
-        text2: 'Please verify your phone number',
+        text2: 'Check backend terminal for OTP (DEV mode)',
       });
       navigation.navigate('OtpVerify', {
         phone: `+91${phone.trim()}`,

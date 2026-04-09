@@ -30,12 +30,17 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiBaseUrl": "http://192.168.31.170:3000/v1",
+      "apiBaseUrl": "https://test-backend-production-4305.up.railway.app/v1",
       "eas": {
-        "projectId": "e6dc0cf6-aabd-46b1-9585-7e1c36b549a8"
+        "projectId": "a1a78327-99f4-4c15-a413-9fb73433e77b"
       }
     },
-    "owner": "freeedu"
-    
+    "owner": "adityahurde01",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a1a78327-99f4-4c15-a413-9fb73433e77b"
+    }
   }
 }

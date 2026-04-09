@@ -1,13 +1,14 @@
 import React from 'react';
 import {
-  TouchableOpacity,
   Text,
   ActivityIndicator,
   StyleSheet,
   ViewStyle,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
+import TouchableScale from '../TouchableScale';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
 type ButtonSize = 'sm' | 'md' | 'lg';
@@ -59,11 +60,12 @@ const Button: React.FC<ButtonProps> = ({
     variant === 'primary' || variant === 'danger' ? Colors.surface : Colors.primary;
 
   return (
-    <TouchableOpacity
+    <TouchableScale
+      activeScale={0.96}
+      duration={100}
       style={containerStyle}
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.7}
     >
       {loading ? (
         <ActivityIndicator color={indicatorColor} size="small" />
@@ -89,7 +91,7 @@ const Button: React.FC<ButtonProps> = ({
           </Text>
         </>
       )}
-    </TouchableOpacity>
+    </TouchableScale>
   );
 };
 

@@ -8,7 +8,7 @@ export const Spacing = {
   xxxl: 32,
   screenPadding: 16,
   cardPadding: 16,
-  borderRadius: 12,
-  borderRadiusLg: 16,
+  borderRadius: 16,  // Updated to match web's rounded-2xl (16px)
+  borderRadiusLg: 20,  // Updated for larger radius
   borderRadiusFull: 9999,
 };

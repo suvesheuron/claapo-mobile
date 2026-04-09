@@ -71,6 +71,9 @@ export interface IndividualProfile {
   showreelKey?: string | null;
   imdbUrl?: string | null;
   instagramUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+  youtubeUrl?: string | null;
   profileScore: number;
   isAvailable: boolean;
   panNumber?: string | null;
@@ -91,6 +94,9 @@ export interface CompanyProfile {
   companyType?: string | null;
   website?: string | null;
   instagramUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+  youtubeUrl?: string | null;
   address?: string | null;
   locationCity?: string | null;
   locationState?: string | null;
@@ -107,10 +113,14 @@ export interface VendorProfile {
   userId: string;
   companyName: string;
   vendorType: VendorType;
+  vendorServiceCategory?: string | null;
   gstNumber?: string | null;
   isGstVerified: boolean;
   website?: string | null;
   instagramUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+  youtubeUrl?: string | null;
   logoKey?: string | null;
   address?: string | null;
   locationCity?: string | null;

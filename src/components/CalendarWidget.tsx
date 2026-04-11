@@ -28,13 +28,23 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-// ─── Color map for slot statuses ─────────────────────────────────────────────
+// ─── Color map for slot statuses - ONLY FOUR COLORS ──────────────────────────
+// Green=Available, Yellow=Ongoing, Blue=Completed, Red=Unavailable
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  available: { bg: '#DCFCE7', text: '#15803D' },
-  booked: { bg: '#DBEAFE', text: '#1D4ED8' },
-  blocked: { bg: '#FEE2E2', text: '#B91C1C' },
-  default: { bg: Colors.surface, text: Colors.text },
+  available: { bg: '#D1FAE5', text: '#065F46' },      // Green
+  ongoing: { bg: '#FEF3C7', text: '#92400E' },        // Yellow (darker shade)
+  completed: { bg: '#BFDBFE', text: '#1E40AF' },      // Blue (darker shade)
+  unavailable: { bg: '#FECACA', text: '#991B1B' },    // Red (darker shade)
+};
+
+// Map all possible API status names to the four colors
+const mapStatusToColor = (status: string): string => {
+  if (status === 'blocked') return 'unavailable';      // Red
+  if (status === 'booked') return 'ongoing';           // Yellow
+  if (status === 'past_work') return 'completed';      // Blue
+  if (status === 'available') return 'available';      // Green
+  return 'available';  // Default to Green (Available)
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -205,7 +215,15 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
       const slot = slotMap[dateStr];
       const activityCount = projectActivityMap[dateStr] ?? 0;
       const isTodayDate = isToday(year, month, day);
-      const colorConfig = slot ? STATUS_COLORS[slot.status] || STATUS_COLORS.default : STATUS_COLORS.default;
+      
+      // Map to exactly FOUR colors - no defaults, no extras
+      const mappedStatus = slot ? mapStatusToColor(slot.status) : 'available';
+      const colorConfig = STATUS_COLORS[mappedStatus];
+      
+      // Make unavailable (Red) dates clickable for individual/vendor
+      // They need to see block notes and unblock dates
+      const isUnavailable = mappedStatus === 'unavailable';
+      const isClickable = !!onDatePress;  // Always clickable if handler exists
 
       return (
         <TouchableOpacity
@@ -213,25 +231,28 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
           style={[
             styles.dayCell,
             idx % 7 === 6 && styles.lastColCell,
-            slot && { backgroundColor: colorConfig.bg },
+            { backgroundColor: colorConfig.bg },
             isTodayDate && styles.todayCell,
             isCompany && activityCount > 0 && styles.hasProjectCell,
+            isUnavailable && styles.unavailableCell,
           ]}
           onPress={() => onDatePress?.(dateStr)}
-          disabled={!onDatePress}
-          activeOpacity={0.6}
+          disabled={!isClickable}
+          activeOpacity={isClickable ? 0.6 : 1}
+          accessibilityState={{ disabled: !isClickable }}
         >
           <Text
             style={[
               styles.dayText,
-              slot && { color: colorConfig.text },
+              { color: colorConfig.text },
               isTodayDate && styles.todayDayText,
               isCompany && activityCount > 0 && styles.projectDayText,
+              isUnavailable && styles.unavailableText,
             ]}
           >
             {day}
           </Text>
-          {slot && (
+          {slot && !isCompany && (
             <View
               style={[styles.statusDot, { backgroundColor: colorConfig.text }]}
             />
@@ -319,12 +340,16 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
                   <Text style={styles.legendText}>Available</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.booked.text }]} />
-                  <Text style={styles.legendText}>Booked</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.ongoing.text }]} />
+                  <Text style={styles.legendText}>Ongoing</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.blocked.text }]} />
-                  <Text style={styles.legendText}>Blocked</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.completed.text }]} />
+                  <Text style={styles.legendText}>Completed</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.unavailable.text }]} />
+                  <Text style={styles.legendText}>Unavailable</Text>
                 </View>
               </>
             )}
@@ -474,6 +499,12 @@ const styles = StyleSheet.create({
   projectDayText: {
     color: Colors.primary,
     fontWeight: '700',
+  },
+  unavailableCell: {
+    // Red dates are clickable - users need to manage unavailability
+  },
+  unavailableText: {
+    // No strikethrough - keep text readable
   },
   statusDot: {
     width: 5,

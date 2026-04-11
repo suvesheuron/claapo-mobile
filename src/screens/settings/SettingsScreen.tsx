@@ -54,10 +54,8 @@ export default function SettingsScreen({ navigation }: any) {
           icon: 'lock-closed-outline',
           label: 'Change Password',
           onPress: () => {
-            Alert.alert(
-              'Change Password',
-              'Use “Forgot password?” on the login screen to reset your password. In-app password change will be available in a future update.',
-            );
+            // Navigate to ProfileEdit where password change is integrated for company/vendor
+            navigation.navigate('ProfileEdit');
           },
         },
       ],
@@ -71,7 +69,7 @@ export default function SettingsScreen({ navigation }: any) {
           onPress: () => {
             Alert.alert(
               'Notification Preferences',
-              'You can manage notification settings in your device Settings. App-level preferences are coming in a future update.',
+              'Push notifications are enabled by default. To customize notification settings, please visit Settings > Apps > Claapo in your device settings.',
             );
           },
         },

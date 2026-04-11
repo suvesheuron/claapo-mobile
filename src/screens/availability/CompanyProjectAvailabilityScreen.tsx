@@ -46,7 +46,7 @@ const STATUS_CONFIG: Record<
 > = {
   draft: { bg: Colors.borderLight, text: Colors.textSecondary, label: 'Draft' },
   open: { bg: Colors.primaryLight, text: Colors.primary, label: 'Open' },
-  active: { bg: Colors.primaryLight, text: Colors.primary, label: 'Active' },
+  active: { bg: Colors.warningLight, text: Colors.warning, label: 'Ongoing' },
   completed: {
     bg: Colors.successLight,
     text: Colors.success,
@@ -71,13 +71,23 @@ function buildCompanyCalendar(
   const prevDays = new Date(year, monthIndex, 0).getDate();
 
   // Map day-of-month -> a project for that day.
-  // Mirrors the web implementation: if overlaps exist, the last project "wins".
+  // Use shootDates first, fall back to project date range only if shootDates is empty.
   const dayMap: Record<number, Project> = {};
   for (const p of projects) {
+    // Prefer shootDates if available
+    if (p.shootDates?.length) {
+      for (const dateStr of p.shootDates) {
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === monthIndex) {
+          dayMap[d.getDate()] = p;
+        }
+      }
+      continue;
+    }
+
+    // Fall back to date range expansion only if shootDates is empty
     const start = new Date(p.startDate);
     const end = new Date(p.endDate);
-
-    // Ensure inclusive iteration (web does d <= end).
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       if (d.getFullYear() === year && d.getMonth() === monthIndex) {
         dayMap[d.getDate()] = p;

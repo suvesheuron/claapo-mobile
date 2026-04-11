@@ -68,3 +68,7 @@ export async function searchVendors(params: SearchVendorsParams): Promise<User[]
     },
   })) as User[];
 }
+
+export async function getVendorEquipment(vendorUserId: string): Promise<any[]> {
+  return api.get<any[]>(`/equipment/vendor/${vendorUserId}`);
+}

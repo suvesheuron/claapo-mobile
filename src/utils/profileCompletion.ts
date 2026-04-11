@@ -8,7 +8,7 @@ export interface IndividualProfileData {
   bio: string | null;
   aboutMe: string | null;
   skills: string[];
-  genre: string | null;
+  genres: string[] | null;
   locationCity: string | null;
   locationState: string | null;
   dailyBudget: number | null;
@@ -72,7 +72,7 @@ export function calculateIndividualCompletion(profile: IndividualProfileData): n
     { value: profile.bio, weight: 8, required: true },
     { value: profile.aboutMe, weight: 5, required: false },
     { value: profile.skills?.length > 0 ? 'yes' : null, weight: 10, required: true },
-    { value: profile.genre, weight: 5, required: false },
+    { value: profile.genres && profile.genres.length > 0 ? 'yes' : null, weight: 5, required: false },
     { value: profile.locationCity, weight: 10, required: true },
     { value: profile.locationState, weight: 5, required: false },
     { value: profile.dailyBudget, weight: 8, required: false },
@@ -202,7 +202,7 @@ export function getProfileImprovementTips(
     if (!p.avatarKey) tips.push('Add a professional profile photo');
     if (!p.bio) tips.push('Write a brief bio about yourself');
     if (!p.skills?.length) tips.push('Add your skills and expertise');
-    if (!p.genre) tips.push('Select your preferred genre');
+    if (!p.genres?.length) tips.push('Select one or more genres you work in');
     if (!p.locationCity) tips.push('Add your location city');
     if (!p.dailyBudget) tips.push('Set your daily budget/rate');
     if (!p.imdbUrl && !p.instagramUrl && !p.linkedinUrl) tips.push('Add portfolio links (IMDb, Instagram, LinkedIn)');

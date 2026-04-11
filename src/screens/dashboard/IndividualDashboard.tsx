@@ -23,6 +23,24 @@ import DateDetailModal from '../../components/DateDetailModal';
 import EnhancedStatCard from '../../components/EnhancedStatCard';
 import { BookingRequest } from '../../types/models';
 
+// Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
+function normalizeDateOnly(input: string): string {
+  const direct = /^(\d{4}-\d{2}-\d{2})/.exec(input);
+  if (direct?.[1]) return direct[1];
+  const d = new Date(input);
+  if (Number.isNaN(d.getTime())) return input;
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Extract unique date keys from booking's shootDates
+function getBookingDateKeys(booking: { shootDates?: string[] | null }): string[] {
+  if (!booking.shootDates?.length) return [];
+  return [...new Set(booking.shootDates.map((d) => normalizeDateOnly(d)).filter(Boolean))];
+}
+
 interface Booking {
   id: string;
   status: string;
@@ -125,14 +143,11 @@ export default function IndividualDashboard() {
   const handleDatePress = useCallback(async (dateStr: string) => {
     setSelectedDate(dateStr);
     setModalVisible(true);
-    
-    // Find booking for the selected date
-    const selectedDateObj = new Date(dateStr);
+
+    // Find booking for the selected date using shootDates (not project date range)
     const bookingForDate = bookings.find((b) => {
-      if (!b.project?.startDate || !b.project.endDate) return false;
-      const start = new Date(b.project.startDate);
-      const end = new Date(b.project.endDate);
-      return selectedDateObj >= start && selectedDateObj <= end;
+      const dateKeys = getBookingDateKeys(b);
+      return dateKeys.includes(dateStr);
     });
     
     // Convert BookingRequest to BookingWithDetails format
@@ -206,8 +221,22 @@ export default function IndividualDashboard() {
       params: {
         projectId: booking.projectId,
         recipientUserId: booking.companyUserId,
+        booking: {
+          projectId: booking.projectId,
+          projectTitle: booking.projectTitle,
+          roleName: booking.roleName,
+          rateOffered: booking.rateOffered,
+        },
       },
     });
+  };
+
+  const handleViewInvoicesForDate = (date: string) => {
+    navigation.navigate('Invoices', {
+      screen: 'InvoicesList',
+      params: { issuedOn: date },
+    });
+    setModalVisible(false);
   };
 
   const getStatusColor = (status: string) => {
@@ -391,6 +420,7 @@ export default function IndividualDashboard() {
         onOpenChat={handleOpenChat}
         onViewInvoice={handleViewInvoice}
         onCreateInvoice={handleCreateInvoice}
+        onViewInvoicesForDate={handleViewInvoicesForDate}
       />
     </ScrollView>
   );

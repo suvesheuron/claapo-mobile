@@ -211,8 +211,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
         return;
       }
 
-      // Timeout so we don't hang forever if backend is unreachable (e.g. not running)
-      const HYDRATE_TIMEOUT_MS = 8000;
+      // Timeout so we don't hang forever if backend is unreachable
+      const HYDRATE_TIMEOUT_MS = 10000; // Increased to 10 seconds for production
       try {
         await Promise.race([
           refreshTokens(),
@@ -220,8 +220,19 @@ export const useAuthStore = create<AuthState>((set, get) => {
             setTimeout(() => reject(new Error('Hydrate timeout')), HYDRATE_TIMEOUT_MS),
           ),
         ]);
-      } catch {
+      } catch (error: any) {
         // Timeout or refresh failed — show login screen
+        // Clear invalid tokens to prevent infinite retry loops
+        if (error?.message === 'Hydrate timeout' || error?.status === 0) {
+          await SecureStore.deleteItemAsync(STORAGE_KEY).catch(() => {});
+          setAccessToken(null);
+          set({
+            accessToken: null,
+            user: null,
+            isAuthenticated: false,
+            error: null,
+          });
+        }
       } finally {
         set({ isLoading: false });
       }

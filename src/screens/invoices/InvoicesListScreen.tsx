@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,10 +6,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Platform } from 'react-native';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import EmptyState from '../../components/ui/EmptyState';
@@ -40,7 +43,12 @@ export default function InvoicesListScreen({ navigation, route }: any) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<InvoiceStatus | 'all'>('all');
-  
+  const [projectSearch, setProjectSearch] = useState('');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+  const [dateFromPicker, setDateFromPicker] = useState(false);
+  const [dateToPicker, setDateToPicker] = useState(false);
+
   // Get issuedOn date from route params (when navigated from calendar date click)
   const issuedOnDate = route?.params?.issuedOn ?? null;
 
@@ -68,7 +76,7 @@ export default function InvoicesListScreen({ navigation, route }: any) {
     activeTab === 'all'
       ? invoices
       : invoices.filter((inv) => inv.status === activeTab);
-  
+
   // Filter by issuedOn date if provided (from calendar date click)
   const filteredByDate = issuedOnDate
     ? filtered.filter((inv) => {
@@ -77,6 +85,30 @@ export default function InvoicesListScreen({ navigation, route }: any) {
         return invDateKey === issuedOnDate;
       })
     : filtered;
+
+  // Filter by date range and search (client-side, aligned with web UI)
+  const filteredInvoices = useMemo(() => {
+    let result = filteredByDate;
+    
+    // Apply date range filter
+    if (dateFrom || dateTo) {
+      result = result.filter((inv) => {
+        const invDate = new Date(inv.createdAt).setHours(0, 0, 0, 0);
+        const from = dateFrom ? new Date(dateFrom + 'T00:00:00').getTime() : 0;
+        const to = dateTo ? new Date(dateTo + 'T23:59:59').getTime() : Infinity;
+        return invDate >= from && invDate <= to;
+      });
+    }
+    
+    // Apply project search
+    if (projectSearch.trim()) {
+      result = result.filter((inv) =>
+        (inv.project?.title ?? '').toLowerCase().includes(projectSearch.trim().toLowerCase()),
+      );
+    }
+    
+    return result;
+  }, [filteredByDate, dateFrom, dateTo, projectSearch]);
 
   const getDisplayName = (inv: Invoice): string => {
     if (inv.issuer?.individualProfile) return inv.issuer.individualProfile.displayName;
@@ -96,42 +128,69 @@ export default function InvoicesListScreen({ navigation, route }: any) {
 
   const renderItem = ({ item }: { item: Invoice }) => {
     const colors = statusColors[item.status];
+    const counterparty = user?.role === 'company' ? getDisplayName(item) : getRecipientName(item);
+    const statusAccentColor = {
+      draft: Colors.textSecondary,
+      sent: Colors.info,
+      paid: Colors.success,
+      overdue: Colors.warning,
+      cancelled: Colors.statusCancelled,
+    }[item.status] ?? Colors.textSecondary;
+
     return (
-      <Card
-        style={styles.card}
+      <TouchableOpacity
+        activeOpacity={0.7}
         onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: item.id })}
+        style={styles.card}
       >
-        <View style={styles.cardHeader}>
-          <Text style={styles.invoiceNumber}>{item.invoiceNumber}</Text>
-          <View style={[styles.badge, { backgroundColor: colors.bg }]}>
-            <Text style={[styles.badgeText, { color: colors.text }]}>
-              {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+        {/* Status accent line on left */}
+        <View style={[styles.statusAccent, { backgroundColor: statusAccentColor }]} />
+        
+        <View style={styles.cardContent}>
+          <View style={styles.cardIcon}>
+            <Ionicons name="document-text" size={18} color={Colors.primary} />
+          </View>
+          
+          <View style={styles.cardMain}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.invoiceNumber} numberOfLines={1}>{item.invoiceNumber}</Text>
+              <View style={[styles.badge, { backgroundColor: colors.bg }]}>
+                <View style={[styles.badgeDot, { backgroundColor: colors.text }]} />
+                <Text style={[styles.badgeText, { color: colors.text }]}>
+                  {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                </Text>
+              </View>
+            </View>
+            
+            <Text style={styles.projectText} numberOfLines={1}>
+              {item.project?.title ?? 'No project'}
+              {' '}
+              <Text style={styles.separatorText}>·</Text>
+              {' '}
+              <Text style={styles.counterpartyLabel}>
+                {user?.role === 'company' ? 'From' : 'To'}: <Text style={styles.counterpartyName}>{counterparty}</Text>
+              </Text>
+            </Text>
+            
+            {item.dueDate && (
+              <Text style={styles.dueDateText}>
+                Due {new Date(item.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </Text>
+            )}
+          </View>
+          
+          <View style={styles.cardAmount}>
+            <Text style={styles.amount}>{formatPaise(item.totalAmount)}</Text>
+            <Text style={styles.date}>
+              {new Date(item.createdAt).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })}
             </Text>
           </View>
         </View>
-        <View style={styles.cardRow}>
-          <Text style={styles.labelText}>From:</Text>
-          <Text style={styles.valueText} numberOfLines={1}>
-            {getDisplayName(item)}
-          </Text>
-        </View>
-        <View style={styles.cardRow}>
-          <Text style={styles.labelText}>To:</Text>
-          <Text style={styles.valueText} numberOfLines={1}>
-            {getRecipientName(item)}
-          </Text>
-        </View>
-        <View style={styles.cardFooter}>
-          <Text style={styles.amount}>{formatPaise(item.totalAmount)}</Text>
-          <Text style={styles.date}>
-            {new Date(item.createdAt).toLocaleDateString('en-IN', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-            })}
-          </Text>
-        </View>
-      </Card>
+      </TouchableOpacity>
     );
   };
 
@@ -168,6 +227,83 @@ export default function InvoicesListScreen({ navigation, route }: any) {
         </View>
       )}
 
+      {/* Search and Date Range Filters (aligned with web UI) */}
+      {!loading && invoices.length > 0 && (
+        <View style={styles.filtersContainer}>
+          {/* Search Bar */}
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={18} color={Colors.textTertiary} style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              value={projectSearch}
+              onChangeText={setProjectSearch}
+              placeholder="Search by project name…"
+              placeholderTextColor={Colors.textTertiary}
+            />
+            {projectSearch.length > 0 && (
+              <TouchableOpacity onPress={() => setProjectSearch('')}>
+                <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Date Range Filter */}
+          <View style={styles.dateRangeCard}>
+            <Ionicons name="calendar-outline" size={18} color={Colors.textTertiary} />
+            <Text style={styles.dateRangeLabel}>From</Text>
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => setDateFromPicker(true)}
+            >
+              <Text style={dateFrom ? styles.dateValueText : styles.datePlaceholderText}>
+                {dateFrom
+                  ? new Date(dateFrom + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : 'Select date'}
+              </Text>
+            </TouchableOpacity>
+            <Text style={styles.dateRangeLabel}>To</Text>
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => setDateToPicker(true)}
+            >
+              <Text style={dateTo ? styles.dateValueText : styles.datePlaceholderText}>
+                {dateTo
+                  ? new Date(dateTo + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : 'Select date'}
+              </Text>
+            </TouchableOpacity>
+            {(dateFrom || dateTo) && (
+              <TouchableOpacity
+                style={styles.clearDatesButton}
+                onPress={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+              >
+                <Text style={styles.clearDatesText}>Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Active date filter indicator */}
+          {(dateFrom || dateTo) && (
+            <View style={styles.activeFilterIndicator}>
+              <View style={styles.activeFilterDot} />
+              <Text style={styles.activeFilterText}>
+                Showing invoices from{' '}
+                {dateFrom
+                  ? new Date(dateFrom + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : '—'}
+                {' '}to{' '}
+                {dateTo
+                  ? new Date(dateTo + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : '—'}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
       {/* Content */}
       {loading ? (
         <View style={styles.center}>
@@ -180,15 +316,45 @@ export default function InvoicesListScreen({ navigation, route }: any) {
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
-      ) : filteredByDate.length === 0 ? (
+      ) : filteredInvoices.length === 0 ? (
         <EmptyState
           icon="receipt-outline"
-          title={issuedOnDate ? 'No invoices on this date' : 'No invoices'}
-          subtitle={issuedOnDate ? 'No invoices were issued on this specific date' : 'Your invoices will appear here'}
+          title={
+            projectSearch.trim()
+              ? 'No invoices match your search'
+              : issuedOnDate
+              ? 'No invoices on this date'
+              : dateFrom || dateTo
+              ? 'No invoices in this date range'
+              : 'No invoices yet'
+          }
+          subtitle={
+            projectSearch.trim()
+              ? 'Try a different project name or clear the search'
+              : issuedOnDate
+              ? 'No invoices were issued on this specific date'
+              : dateFrom || dateTo
+              ? 'Nothing was issued in this date range'
+              : 'Your invoices will appear here'
+          }
+          actionLabel={
+            projectSearch.trim()
+              ? 'Clear search'
+              : (dateFrom || dateTo)
+              ? 'View all invoices'
+              : undefined
+          }
+          onAction={
+            projectSearch.trim()
+              ? () => setProjectSearch('')
+              : (dateFrom || dateTo)
+              ? () => { setDateFrom(''); setDateTo(''); }
+              : undefined
+          }
         />
       ) : (
         <FlatList
-          data={filteredByDate}
+          data={filteredInvoices}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
@@ -205,6 +371,41 @@ export default function InvoicesListScreen({ navigation, route }: any) {
         >
           <Ionicons name="add" size={28} color={Colors.surface} />
         </TouchableOpacity>
+      )}
+
+      {/* Date Pickers */}
+      {dateFromPicker && (
+        <DateTimePicker
+          value={dateFrom ? new Date(dateFrom + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(event, selected) => {
+            setDateFromPicker(false);
+            if (selected) {
+              const y = selected.getFullYear();
+              const m = String(selected.getMonth() + 1).padStart(2, '0');
+              const d = String(selected.getDate()).padStart(2, '0');
+              setDateFrom(`${y}-${m}-${d}`);
+            }
+          }}
+        />
+      )}
+
+      {dateToPicker && (
+        <DateTimePicker
+          value={dateTo ? new Date(dateTo + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(event, selected) => {
+            setDateToPicker(false);
+            if (selected) {
+              const y = selected.getFullYear();
+              const m = String(selected.getMonth() + 1).padStart(2, '0');
+              const d = String(selected.getDate()).padStart(2, '0');
+              setDateTo(`${y}-${m}-${d}`);
+            }
+          }}
+        />
       )}
     </SafeAreaView>
   );
@@ -255,62 +456,193 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
+  filtersContainer: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  searchIcon: {
+    marginRight: Spacing.sm,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.body,
+    color: Colors.text,
+  },
+  dateRangeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: Spacing.sm,
+  },
+  dateRangeLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  dateButton: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  dateValueText: {
+    ...Typography.caption,
+    color: Colors.text,
+  },
+  datePlaceholderText: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+  },
+  clearDatesButton: {
+    marginLeft: 'auto',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  clearDatesText: {
+    ...Typography.caption,
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  activeFilterIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  activeFilterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.primary,
+  },
+  activeFilterText: {
+    ...Typography.caption,
+    color: Colors.primary,
+    fontWeight: '600',
+    flex: 1,
+  },
   list: {
     padding: Spacing.screenPadding,
+    paddingTop: Spacing.md,
     paddingBottom: 80,
   },
   card: {
     marginBottom: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+    ...Shadows.sm,
+  },
+  statusAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+  },
+  cardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.lg,
+    paddingLeft: Spacing.lg,
+  },
+  cardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+  },
+  cardMain: {
+    flex: 1,
+    minWidth: 0,
   },
   cardHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    gap: Spacing.sm,
+    marginBottom: 4,
   },
   invoiceNumber: {
     ...Typography.bodyBold,
     color: Colors.text,
+    flex: 1,
   },
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 2,
     borderRadius: Spacing.borderRadiusFull,
+  },
+  badgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 4,
   },
   badgeText: {
     ...Typography.small,
     fontWeight: '600',
   },
-  cardRow: {
-    flexDirection: 'row',
-    marginBottom: Spacing.xs,
-  },
-  labelText: {
+  projectText: {
     ...Typography.caption,
-    color: Colors.textTertiary,
-    width: 40,
+    color: Colors.textSecondary,
+    marginBottom: 2,
   },
-  valueText: {
-    ...Typography.caption,
+  separatorText: {
+    color: Colors.border,
+    marginHorizontal: 2,
+  },
+  counterpartyLabel: {
+    color: Colors.textSecondary,
+  },
+  counterpartyName: {
     color: Colors.text,
-    flex: 1,
+    fontWeight: '500',
   },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+  dueDateText: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: 2,
+  },
+  cardAmount: {
+    alignItems: 'flex-end',
+    marginLeft: Spacing.md,
   },
   amount: {
-    ...Typography.h3,
+    ...Typography.bodyBold,
     color: Colors.text,
   },
   date: {
-    ...Typography.caption,
+    ...Typography.small,
     color: Colors.textSecondary,
+    marginTop: 2,
   },
   center: {
     flex: 1,
@@ -325,6 +657,8 @@ const styles = StyleSheet.create({
   retryBtn: {
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
   },
   retryText: {
     ...Typography.bodyBold,

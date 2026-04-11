@@ -66,7 +66,7 @@ function getProjectLocation(project: Project): string | null {
 const projectStatusDisplay: Record<ProjectStatus, string> = {
   draft: 'Draft',
   open: 'Open',
-  active: 'Active',
+  active: 'Ongoing',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };

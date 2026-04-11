@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Pressable,
   ScrollView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,9 +22,13 @@ import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import { searchCrew, searchVendors } from '../../api/endpoints/search';
-import type { User } from '../../types/models';
+import { getProjects } from '../../api/endpoints/projects';
+import type { User, Project } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
+import BookingRequestModal from '../bookings/BookingRequestModal';
+import ProjectChatStartModal from '../../components/chat/ProjectChatStartModal';
+import { useNavigation } from '@react-navigation/native';
 import {
   INDIVIDUAL_SKILL_ROLES,
   VENDOR_CATEGORY_OPTIONS,
@@ -33,18 +38,41 @@ import {
 
 type SearchTab = 'crew' | 'vendors';
 
+const PAGE_SIZE = 15;
+
 export default function SearchScreen({ navigation }: any) {
   const [activeTab, setActiveTab] = useState<SearchTab>('crew');
   const [results, setResults] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [page, setPage] = useState(1);
   const userRole = useAuthStore((s) => s.user?.role);
+
+  // Booking modal state
+  const [bookingModalVisible, setBookingModalVisible] = useState(false);
+  const [bookingTargetUser, setBookingTargetUser] = useState<User | null>(null);
+  const [userProjects, setUserProjects] = useState<Project[]>([]);
+
+  // Project chat modal state
+  const [projectChatModalVisible, setProjectChatModalVisible] = useState(false);
+  const [projectChatTargetUser, setProjectChatTargetUser] = useState<{ userId: string; displayName: string } | null>(null);
+
+  const navigationHook = useNavigation<any>();
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Crew filters
   const [skill, setSkill] = useState('');
   const [showSkillPicker, setShowSkillPicker] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
+  const [crewStartDate, setCrewStartDate] = useState('');
+  const [crewEndDate, setCrewEndDate] = useState('');
+  const [showCrewStartDatePicker, setShowCrewStartDatePicker] = useState(false);
+  const [showCrewEndDatePicker, setShowCrewEndDatePicker] = useState(false);
+  const [budgetMin, setBudgetMin] = useState('');
+  const [budgetMax, setBudgetMax] = useState('');
 
   // Vendor filters
   const [vendorType, setVendorType] = useState('');
@@ -56,7 +84,32 @@ export default function SearchScreen({ navigation }: any) {
   const [showVendorStartDatePicker, setShowVendorStartDatePicker] = useState(false);
   const [showVendorEndDatePicker, setShowVendorEndDatePicker] = useState(false);
 
-  const handleSearch = async () => {
+  // Debounced auto-search
+  useEffect(() => {
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+
+    // Only auto-search if at least one filter is set
+    const hasFilters = activeTab === 'crew'
+      ? (skill || name || city || crewStartDate || budgetMin || budgetMax)
+      : (vendorType || vendorCompanyName || city || vendorStartDate);
+
+    if (hasFilters) {
+      searchTimeoutRef.current = setTimeout(() => {
+        performSearch(1);
+      }, 400);
+    }
+
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, [skill, name, city, crewStartDate, crewEndDate, budgetMin, budgetMax,
+      vendorType, vendorCompanyName, vendorEquipmentName, vendorStartDate, vendorEndDate, activeTab]);
+
+  const performSearch = async (pageNum: number = 1) => {
     if (userRole !== 'company') {
       Alert.alert(
         'Not available',
@@ -64,33 +117,57 @@ export default function SearchScreen({ navigation }: any) {
       );
       return;
     }
+
     setLoading(true);
-    setSearched(true);
+    if (pageNum === 1) setSearched(true);
     try {
+      const params: any = {
+        page: pageNum,
+        limit: PAGE_SIZE,
+      };
+
       if (activeTab === 'crew') {
-        const data = await searchCrew({
-          skill: skill.trim() || undefined,
-          name: name.trim() || undefined,
-          city: city.trim() || undefined,
-        });
-        setResults(data);
+        if (skill) params.skill = skill;
+        if (name) params.name = name;
+        if (city) params.city = city;
+        if (crewStartDate) params.startDate = crewStartDate;
+        if (crewEndDate) params.endDate = crewEndDate;
+        if (budgetMin) params.rateMin = parseInt(budgetMin, 10) * 100; // Convert to paise
+        if (budgetMax) params.rateMax = parseInt(budgetMax, 10) * 100;
+
+        const data = await searchCrew(params);
+        if (pageNum === 1) {
+          setResults(data);
+        } else {
+          setResults(prev => [...prev, ...data]);
+        }
+        setHasMore(data.length >= PAGE_SIZE);
       } else {
-        const backendType = vendorType.trim() 
-          ? VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE[vendorType as keyof typeof VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE] 
+        const backendType = vendorType.trim()
+          ? VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE[vendorType as keyof typeof VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE]
           : undefined;
-          
-        const data = await searchVendors({
-          type: backendType,
-          city: city.trim() || undefined,
-          companyName: vendorCompanyName.trim() || undefined,
-          equipmentName: vendorEquipmentName.trim() || undefined,
-          startDate: vendorStartDate.trim() || undefined,
-          endDate: vendorEndDate.trim() || undefined,
-        });
-        setResults(data);
+
+        if (backendType) params.type = backendType;
+        if (city) params.city = city;
+        if (vendorCompanyName) params.companyName = vendorCompanyName;
+        if (vendorEquipmentName) params.equipmentName = vendorEquipmentName;
+        if (vendorStartDate) params.startDate = vendorStartDate;
+        if (vendorEndDate) params.endDate = vendorEndDate;
+        if (budgetMin) params.rateMin = parseInt(budgetMin, 10) * 100;
+        if (budgetMax) params.rateMax = parseInt(budgetMax, 10) * 100;
+
+        const data = await searchVendors(params);
+        if (pageNum === 1) {
+          setResults(data);
+        } else {
+          setResults(prev => [...prev, ...data]);
+        }
+        setHasMore(data.length >= PAGE_SIZE);
       }
+
+      setPage(pageNum);
     } catch (err: any) {
-      setResults([]);
+      if (pageNum === 1) setResults([]);
       Alert.alert(
         'Search failed',
         err?.payload?.message ?? err?.message ?? 'Unknown error',
@@ -98,6 +175,22 @@ export default function SearchScreen({ navigation }: any) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSearch = async () => {
+    await performSearch(1);
+  };
+
+  const handleLoadMore = () => {
+    if (hasMore && !loading) {
+      performSearch(page + 1);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await performSearch(1);
+    setRefreshing(false);
   };
 
   const formatDateYmd = (d: Date) => {
@@ -111,9 +204,15 @@ export default function SearchScreen({ navigation }: any) {
     setActiveTab(tab);
     setResults([]);
     setSearched(false);
+    setPage(1);
+    setHasMore(true);
     setSkill('');
     setName('');
     setCity('');
+    setCrewStartDate('');
+    setCrewEndDate('');
+    setBudgetMin('');
+    setBudgetMax('');
     setVendorType('');
     setShowVendorTypePicker(false);
     setShowSkillPicker(false);
@@ -121,6 +220,24 @@ export default function SearchScreen({ navigation }: any) {
     setVendorEquipmentName('');
     setVendorStartDate('');
     setVendorEndDate('');
+  };
+
+  const handleResetFilters = () => {
+    setSkill('');
+    setName('');
+    setCity('');
+    setCrewStartDate('');
+    setCrewEndDate('');
+    setBudgetMin('');
+    setBudgetMax('');
+    setVendorType('');
+    setVendorCompanyName('');
+    setVendorEquipmentName('');
+    setVendorStartDate('');
+    setVendorEndDate('');
+    setResults([]);
+    setSearched(false);
+    setPage(1);
   };
 
   const getName = (user: User): string => {
@@ -150,26 +267,84 @@ export default function SearchScreen({ navigation }: any) {
     );
   };
 
+  // ── Booking handlers ──────────────────────────────────────────────────
+
+  const handleOpenBookingModal = useCallback(async (user: User) => {
+    if (userRole !== 'company') {
+      Alert.alert('Not available', 'Only company accounts can send booking requests.');
+      return;
+    }
+    try {
+      const projects = await getProjects();
+      const activeProjects = projects.filter(
+        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+      );
+      if (activeProjects.length === 0) {
+        Alert.alert('No projects', 'Please create a project first before booking.');
+        return;
+      }
+      setUserProjects(activeProjects);
+      setBookingTargetUser(user);
+      setBookingModalVisible(true);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to load projects');
+    }
+  }, [userRole]);
+
+  const handleOpenProjectChat = useCallback((user: User) => {
+    const displayName = getName(user);
+    setProjectChatTargetUser({ userId: user.id, displayName });
+    setProjectChatModalVisible(true);
+  }, []);
+
+  const handleStartProjectChat = useCallback((projectId: string) => {
+    if (!projectChatTargetUser) return;
+    setProjectChatModalVisible(false);
+    navigation.navigate('ChatScreen', {
+      userId: projectChatTargetUser.userId,
+      displayName: projectChatTargetUser.displayName,
+      projectId,
+    });
+    setProjectChatTargetUser(null);
+  }, [projectChatTargetUser, navigation]);
+
+  const handleBookingSuccess = useCallback(() => {
+    // Refresh search results after booking
+    setBookingModalVisible(false);
+  }, []);
+
   const renderCrewItem = ({ item }: { item: User }) => {
     const ind = item.individualProfile;
     const vend = item.vendorProfile;
+    const isAvailable = ind?.isAvailable ?? true; // Default to true if not specified
+    
     return (
-      <Card
-        style={styles.resultCard}
-        onPress={() =>
-          navigation.navigate('OtherUserProfile', {
-            userId: item.id,
-            vendorLocationCity: vend?.locationCity ?? undefined,
-            vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
-          })
-        }
-      >
+      <Card style={styles.resultCard}>
+        {/* Availability status indicator */}
+        <View style={[styles.availabilityIndicator, { backgroundColor: isAvailable ? Colors.success : Colors.textTertiary }]}>
+          <Text style={styles.availabilityText}>
+            {isAvailable ? 'Available' : 'Unavailable'}
+          </Text>
+        </View>
+
         <View style={styles.resultRow}>
           <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
           <View style={styles.resultInfo}>
-            <Text style={styles.resultName} numberOfLines={1}>
-              {getName(item)}
-            </Text>
+            <TouchableOpacity
+              style={styles.resultNameContainer}
+              onPress={() =>
+                navigation.navigate('OtherUserProfile', {
+                  userId: item.id,
+                  vendorLocationCity: vend?.locationCity ?? undefined,
+                  vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
+                })
+              }
+              activeOpacity={0.7}
+            >
+              <Text style={styles.resultName} numberOfLines={1}>
+                {getName(item)}
+              </Text>
+            </TouchableOpacity>
             {ind?.skills && ind.skills.length > 0 && (
               <View style={styles.chipsRow}>
                 {ind.skills.slice(0, 3).map((s, i) => (
@@ -199,8 +374,29 @@ export default function SearchScreen({ navigation }: any) {
               )}
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </View>
+
+        {/* Action buttons */}
+        {userRole === 'company' && (
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => handleOpenBookingModal(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Book Crew</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.chatActionButton]}
+              onPress={() => handleOpenProjectChat(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Chat</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </Card>
     );
   };
@@ -208,16 +404,19 @@ export default function SearchScreen({ navigation }: any) {
   const renderVendorItem = ({ item }: { item: User }) => {
     const vend = item.vendorProfile;
     return (
-      <Card
-        style={styles.resultCard}
-        onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
-      >
+      <Card style={styles.resultCard}>
         <View style={styles.resultRow}>
           <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
           <View style={styles.resultInfo}>
-            <Text style={styles.resultName} numberOfLines={1}>
-              {getName(item)}
-            </Text>
+            <TouchableOpacity
+              style={styles.resultNameContainer}
+              onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.resultName} numberOfLines={1}>
+                {getName(item)}
+              </Text>
+            </TouchableOpacity>
             {vend?.vendorType && (
               <View style={styles.chipsRow}>
                 <View style={styles.chip}>
@@ -250,8 +449,29 @@ export default function SearchScreen({ navigation }: any) {
               </View>
             )}
           </View>
-          <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </View>
+
+        {/* Action buttons */}
+        {userRole === 'company' && (
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => handleOpenBookingModal(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Book Vendor</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.chatActionButton]}
+              onPress={() => handleOpenProjectChat(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Chat</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </Card>
     );
   };
@@ -396,6 +616,76 @@ export default function SearchScreen({ navigation }: any) {
               <View style={styles.filterGap} />
               <View style={styles.filterHalf} />
             </View>
+            <View style={styles.filterRow}>
+              <View style={styles.filterHalf}>
+                <Input
+                  value={crewStartDate}
+                  onChangeText={setCrewStartDate}
+                  placeholder="Available from"
+                  leftIcon="calendar-outline"
+                  rightIcon="calendar"
+                  onRightIconPress={() => setShowCrewStartDatePicker(true)}
+                  editable={false}
+                />
+              </View>
+              <View style={styles.filterGap} />
+              <View style={styles.filterHalf}>
+                <Input
+                  value={crewEndDate}
+                  onChangeText={setCrewEndDate}
+                  placeholder="Available to"
+                  leftIcon="calendar-outline"
+                  rightIcon="calendar"
+                  onRightIconPress={() => setShowCrewEndDatePicker(true)}
+                  editable={false}
+                />
+              </View>
+            </View>
+            <View style={styles.filterRow}>
+              <View style={styles.filterHalf}>
+                <Input
+                  value={budgetMin}
+                  onChangeText={setBudgetMin}
+                  placeholder="Budget Min (₹)"
+                  leftIcon="cash-outline"
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={styles.filterGap} />
+              <View style={styles.filterHalf}>
+                <Input
+                  value={budgetMax}
+                  onChangeText={setBudgetMax}
+                  placeholder="Budget Max (₹)"
+                  leftIcon="cash-outline"
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+            {showCrewStartDatePicker && (
+              <DateTimePicker
+                value={crewStartDate ? new Date(`${crewStartDate}T00:00:00`) : new Date()}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                onChange={(event, selectedDate) => {
+                  setShowCrewStartDatePicker(false);
+                  if (!selectedDate) return;
+                  setCrewStartDate(formatDateYmd(selectedDate));
+                }}
+              />
+            )}
+            {showCrewEndDatePicker && (
+              <DateTimePicker
+                value={crewEndDate ? new Date(`${crewEndDate}T00:00:00`) : new Date()}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                onChange={(event, selectedDate) => {
+                  setShowCrewEndDatePicker(false);
+                  if (!selectedDate) return;
+                  setCrewEndDate(formatDateYmd(selectedDate));
+                }}
+              />
+            )}
           </>
         ) : (
           <>
@@ -559,19 +849,69 @@ export default function SearchScreen({ navigation }: any) {
                 }}
               />
             )}
+            <View style={styles.filterRow}>
+              <View style={styles.filterHalf}>
+                <Input
+                  value={budgetMin}
+                  onChangeText={setBudgetMin}
+                  placeholder="Budget Min (₹)"
+                  leftIcon="cash-outline"
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={styles.filterGap} />
+              <View style={styles.filterHalf}>
+                <Input
+                  value={budgetMax}
+                  onChangeText={setBudgetMax}
+                  placeholder="Budget Max (₹)"
+                  leftIcon="cash-outline"
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
           </>
         )}
-        <Button
-          title="Search"
-          onPress={handleSearch}
-          icon="search-outline"
-          fullWidth
-          size="sm"
-        />
+        
+        {/* Action buttons row */}
+        <View style={styles.filterRow}>
+          <View style={styles.filterHalf}>
+            <Button
+              title="Reset"
+              onPress={handleResetFilters}
+              variant="outline"
+              icon="refresh-outline"
+              fullWidth
+              size="sm"
+            />
+          </View>
+          <View style={styles.filterGap} />
+          <View style={styles.filterHalf}>
+            <Button
+              title="Search"
+              onPress={handleSearch}
+              icon="search-outline"
+              fullWidth
+              size="sm"
+            />
+          </View>
+        </View>
       </View>
 
+      {/* Results count header */}
+      {searched && results.length > 0 && (
+        <View style={styles.resultsHeader}>
+          <Text style={styles.resultsCountText}>
+            {results.length} result{results.length !== 1 ? 's' : ''} found
+          </Text>
+          {loading && (
+            <ActivityIndicator size="small" color={Colors.primary} />
+          )}
+        </View>
+      )}
+
       {/* Results */}
-      {loading ? (
+      {loading && results.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>
@@ -588,8 +928,61 @@ export default function SearchScreen({ navigation }: any) {
           renderItem={activeTab === 'crew' ? renderCrewItem : renderVendorItem}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={!showVendorTypePicker}
+          scrollEnabled={!showVendorTypePicker && !showSkillPicker}
           keyboardShouldPersistTaps="handled"
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.3}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={Colors.primary}
+            />
+          }
+          ListFooterComponent={() => {
+            if (loading && results.length > 0) {
+              return (
+                <View style={styles.loadMoreContainer}>
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <Text style={styles.loadMoreText}>Loading more...</Text>
+                </View>
+              );
+            }
+            if (hasMore && results.length > 0) {
+              return (
+                <TouchableOpacity
+                  style={styles.loadMoreButton}
+                  onPress={handleLoadMore}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.loadMoreButtonText}>Load More</Text>
+                </TouchableOpacity>
+              );
+            }
+            return null;
+          }}
+        />
+      )}
+
+      {/* Booking Request Modal */}
+      {bookingTargetUser && (
+        <BookingRequestModal
+          visible={bookingModalVisible}
+          onClose={() => setBookingModalVisible(false)}
+          targetUser={bookingTargetUser}
+          projects={userProjects}
+          isVendor={activeTab === 'vendors'}
+          onSuccess={handleBookingSuccess}
+        />
+      )}
+
+      {/* Project Chat Start Modal */}
+      {projectChatTargetUser && (
+        <ProjectChatStartModal
+          visible={projectChatModalVisible}
+          targetLabel={projectChatTargetUser.displayName}
+          onClose={() => setProjectChatModalVisible(false)}
+          onStartChat={handleStartProjectChat}
         />
       )}
     </SafeAreaView>
@@ -659,6 +1052,37 @@ const styles = StyleSheet.create({
     color: Colors.text,
     marginBottom: Spacing.xs,
   },
+  resultNameContainer: {
+    flex: 1,
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingVertical: Spacing.sm,
+  },
+  chatActionButton: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  actionButtonText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -698,6 +1122,58 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  availabilityIndicator: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Spacing.borderRadiusFull,
+  },
+  availabilityText: {
+    ...Typography.tiny,
+    color: Colors.surface,
+    fontWeight: '700',
+  },
+  resultsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  resultsCountText: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+  },
+  loadMoreContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  loadMoreText: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  loadMoreButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  loadMoreButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
   },
   pickerButton: {
     flexDirection: 'row',

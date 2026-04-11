@@ -71,7 +71,7 @@ export default function EnhancedProfileView({ navigation }: any) {
           bio: ind.bio ?? null,
           aboutMe: ind.aboutMe ?? null,
           skills: ind.skills ?? [],
-          genre: ind.genre ?? null,
+          genres: ind.genres ?? null,
           locationCity: ind.locationCity ?? null,
           locationState: ind.locationState ?? null,
           dailyBudget: ind.dailyBudget ?? null,
@@ -92,7 +92,7 @@ export default function EnhancedProfileView({ navigation }: any) {
           bio: ind.bio ?? null,
           aboutMe: ind.aboutMe ?? null,
           skills: ind.skills ?? [],
-          genre: ind.genre ?? null,
+          genres: ind.genres ?? null,
           locationCity: ind.locationCity ?? null,
           locationState: ind.locationState ?? null,
           dailyBudget: ind.dailyBudget ?? null,
@@ -330,12 +330,21 @@ export default function EnhancedProfileView({ navigation }: any) {
                 </Text>
               )}
               
-              {/* Genre & Location Chips */}
+              {/* Genres & Location Chips */}
               <View style={styles.chipsContainer}>
-                {ind.genre && (
-                  <View style={styles.chip}>
-                    <Ionicons name="film-outline" size={12} color={Colors.primary} />
-                    <Text style={styles.chipText}>{ind.genre}</Text>
+                {ind.genres && ind.genres.length > 0 && (
+                  <View style={styles.genresWrapper}>
+                    {ind.genres.slice(0, 3).map((g, i) => (
+                      <View key={i} style={styles.chip}>
+                        <Ionicons name="film-outline" size={12} color={Colors.primary} />
+                        <Text style={styles.chipText}>{g}</Text>
+                      </View>
+                    ))}
+                    {ind.genres.length > 3 && (
+                      <View style={styles.chip}>
+                        <Text style={styles.chipText}>+{ind.genres.length - 3}</Text>
+                      </View>
+                    )}
                   </View>
                 )}
                 {(ind.locationCity || ind.locationState) && (
@@ -1208,6 +1217,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     paddingHorizontal: Spacing.xl,
     lineHeight: 22,
+  },
+  genresWrapper: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
   },
   chipsContainer: {
     flexDirection: 'row',

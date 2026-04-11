@@ -43,7 +43,7 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [bio, setBio] = useState('');
   const [aboutMe, setAboutMe] = useState('');
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [genre, setGenre] = useState('');
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [showSkillsPicker, setShowSkillsPicker] = useState(false);
   const [showGenrePicker, setShowGenrePicker] = useState(false);
   const [locationCity, setLocationCity] = useState('');
@@ -70,12 +70,22 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
   const [aboutUs, setAboutUs] = useState('');
-  const [panNumberComp, setPanNumberComp] = useState('');
+
+  // Tax & bank details for Company/Vendor
   const [gstNumber, setGstNumber] = useState('');
   const [isGstVerified, setIsGstVerified] = useState(false);
+  const [panNumberComp, setPanNumberComp] = useState('');
+  const [bankAccountNameComp, setBankAccountNameComp] = useState('');
+  const [bankAccountNumberComp, setBankAccountNumberComp] = useState('');
+  const [ifscCodeComp, setIfscCodeComp] = useState('');
+  const [bankNameComp, setBankNameComp] = useState('');
+
+  // Social links for Company/Vendor
   const [linkedinUrlComp, setLinkedinUrlComp] = useState('');
   const [twitterUrlComp, setTwitterUrlComp] = useState('');
   const [youtubeUrlComp, setYoutubeUrlComp] = useState('');
+  const [vimeoUrl, setVimeoUrl] = useState('');
+  const [imdbUrlComp, setImdbUrlComp] = useState('');
 
   // Change password fields (Company/Vendor)
   const [showPasswordSection, setShowPasswordSection] = useState(false);
@@ -97,9 +107,10 @@ export default function ProfileEditScreen({ navigation }: any) {
         setBio(p.bio ?? '');
         setAboutMe(p.aboutMe ?? '');
         setSelectedSkills((p.skills ?? []).map(normalizeSkill));
-        setGenre(p.genre ?? '');
+        setSelectedGenres(p.genres ?? []);
         setLocationCity(p.locationCity ?? '');
         setLocationState(p.locationState ?? '');
+        setAddress(p.address ?? '');
         setDailyBudget(p.dailyBudget ? String(p.dailyBudget / 100) : '');
         setImdbUrl(p.imdbUrl ?? '');
         setInstagramUrl(p.instagramUrl ?? '');
@@ -127,8 +138,14 @@ export default function ProfileEditScreen({ navigation }: any) {
         setBio(p.bio ?? '');
         setAboutUs(p.aboutUs ?? '');
         setPanNumberComp(p.panNumber ?? '');
+        setBankAccountNameComp(p.bankAccountName ?? '');
+        setBankAccountNumberComp(p.bankAccountNumber ?? '');
+        setIfscCodeComp(p.ifscCode ?? '');
+        setBankNameComp(p.bankName ?? '');
         setGstNumber(p.gstNumber ?? '');
         setIsGstVerified(!!p.isGstVerified);
+        setVimeoUrl(p.vimeoUrl ?? '');
+        setImdbUrlComp(p.imdbUrl ?? '');
         setAvatarUri(p.logoKey ?? undefined);
       } else if (role === 'vendor' && data.vendorProfile) {
         const p = data.vendorProfile;
@@ -146,6 +163,15 @@ export default function ProfileEditScreen({ navigation }: any) {
         setYoutubeUrlComp(p.youtubeUrl ?? '');
         setBio(p.bio ?? '');
         setAboutUs(p.aboutUs ?? '');
+        setPanNumberComp(p.panNumber ?? '');
+        setBankAccountNameComp(p.bankAccountName ?? '');
+        setBankAccountNumberComp(p.bankAccountNumber ?? '');
+        setIfscCodeComp(p.ifscCode ?? '');
+        setBankNameComp(p.bankName ?? '');
+        setGstNumber(p.gstNumber ?? '');
+        setIsGstVerified(!!p.isGstVerified);
+        setVimeoUrl(p.vimeoUrl ?? '');
+        setImdbUrlComp(p.imdbUrl ?? '');
         setAvatarUri(p.logoKey ?? undefined);
       }
     } catch (err: any) {
@@ -168,7 +194,8 @@ export default function ProfileEditScreen({ navigation }: any) {
           bio: bio.trim() || null,
           aboutMe: aboutMe.trim() || null,
           skills: selectedSkills,
-          genre: genre || null,
+          genres: selectedGenres.length ? selectedGenres : null,
+          address: address.trim() || null,
           locationCity: locationCity.trim() || null,
           locationState: locationState.trim() || null,
           dailyBudget: dailyBudget ? Math.round(parseFloat(dailyBudget) * 100) : null,
@@ -195,9 +222,15 @@ export default function ProfileEditScreen({ navigation }: any) {
           linkedinUrl: linkedinUrlComp.trim() || null,
           twitterUrl: twitterUrlComp.trim() || null,
           youtubeUrl: youtubeUrlComp.trim() || null,
+          vimeoUrl: vimeoUrl.trim() || null,
+          imdbUrl: imdbUrlComp.trim() || null,
           bio: bio.trim() || null,
           aboutUs: aboutUs.trim() || null,
           panNumber: panNumberComp.trim() || null,
+          bankAccountName: bankAccountNameComp.trim() || null,
+          bankAccountNumber: bankAccountNumberComp.trim() || null,
+          ifscCode: ifscCodeComp.trim() || null,
+          bankName: bankNameComp.trim() || null,
         });
       } else if (role === 'vendor') {
         await api.patch('/profile/vendor', {
@@ -211,8 +244,15 @@ export default function ProfileEditScreen({ navigation }: any) {
           linkedinUrl: linkedinUrlComp.trim() || null,
           twitterUrl: twitterUrlComp.trim() || null,
           youtubeUrl: youtubeUrlComp.trim() || null,
+          vimeoUrl: vimeoUrl.trim() || null,
+          imdbUrl: imdbUrlComp.trim() || null,
           bio: bio.trim() || null,
           aboutUs: aboutUs.trim() || null,
+          panNumber: panNumberComp.trim() || null,
+          bankAccountName: bankAccountNameComp.trim() || null,
+          bankAccountNumber: bankAccountNumberComp.trim() || null,
+          ifscCode: ifscCodeComp.trim() || null,
+          bankName: bankNameComp.trim() || null,
         });
       }
 
@@ -416,9 +456,9 @@ export default function ProfileEditScreen({ navigation }: any) {
               )}
             </View>
 
-            {/* Genre Picker */}
+            {/* Genres Multi-Select */}
             <View style={styles.pickerContainer}>
-              <Text style={styles.pickerLabel}>Genre</Text>
+              <Text style={styles.pickerLabel}>Genres (Multi-select)</Text>
               <TouchableOpacity
                 style={styles.pickerButton}
                 onPress={() => setShowGenrePicker(!showGenrePicker)}
@@ -426,10 +466,12 @@ export default function ProfileEditScreen({ navigation }: any) {
                 <Text
                   style={[
                     styles.pickerText,
-                    !genre && styles.pickerPlaceholder,
+                    !selectedGenres.length && styles.pickerPlaceholder,
                   ]}
                 >
-                  {genre || 'Select genre'}
+                  {selectedGenres.length
+                    ? `${selectedGenres.length} selected`
+                    : 'Select genres'}
                 </Text>
                 <Ionicons
                   name={showGenrePicker ? 'chevron-up' : 'chevron-down'}
@@ -437,6 +479,7 @@ export default function ProfileEditScreen({ navigation }: any) {
                   color={Colors.textTertiary}
                 />
               </TouchableOpacity>
+
               {showGenrePicker && (
                 <View style={styles.pickerDropdown}>
                   <ScrollView
@@ -444,29 +487,48 @@ export default function ProfileEditScreen({ navigation }: any) {
                     style={styles.pickerScroll}
                     showsVerticalScrollIndicator={false}
                   >
-                    {INDIVIDUAL_GENRES.map((opt) => (
-                      <TouchableOpacity
-                        key={opt}
-                        style={[
-                          styles.pickerOptionBtn,
-                          opt === genre && styles.pickerOptionSelected,
-                        ]}
-                        onPress={() => {
-                          setGenre(opt);
-                          setShowGenrePicker(false);
-                        }}
-                      >
-                        <Text
+                    {INDIVIDUAL_GENRES.map((opt) => {
+                      const active = selectedGenres.includes(opt);
+                      return (
+                        <TouchableOpacity
+                          key={opt}
                           style={[
-                            styles.pickerOption,
-                            opt === genre && styles.pickerOptionTextActive,
+                            styles.pickerOptionBtn,
+                            active && styles.pickerOptionSelected,
                           ]}
+                          onPress={() => {
+                            setSelectedGenres((prev) =>
+                              prev.includes(opt)
+                                ? prev.filter((x) => x !== opt)
+                                : [...prev, opt],
+                            );
+                          }}
                         >
-                          {opt}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.pickerOption,
+                              active && styles.pickerOptionTextActive,
+                            ]}
+                          >
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </ScrollView>
+                </View>
+              )}
+
+              {selectedGenres.length > 0 && (
+                <View style={styles.skillsChipsRow}>
+                  {selectedGenres.slice(0, 12).map((g) => (
+                    <View key={g} style={styles.skillChip}>
+                      <Text style={styles.skillChipText}>{g}</Text>
+                    </View>
+                  ))}
+                  {selectedGenres.length > 12 && (
+                    <Text style={styles.moreSkillsText}>+{selectedGenres.length - 12}</Text>
+                  )}
                 </View>
               )}
             </View>
@@ -490,6 +552,14 @@ export default function ProfileEditScreen({ navigation }: any) {
                 />
               </View>
             </View>
+
+            <Input
+              label="Address"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Office/Mailing address"
+              multiline
+            />
 
             <View style={styles.row}>
               <View style={styles.half}>
@@ -725,15 +795,60 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="https://youtube.com/..."
               keyboardType="url"
             />
-
             <Input
-              label="PAN Number"
-              value={panNumberComp}
-              onChangeText={(t) => setPanNumberComp(t.toUpperCase())}
-              placeholder="AAAAA1234A"
-              maxLength={10}
-              leftIcon="card-outline"
+              label="Vimeo URL"
+              value={vimeoUrl}
+              onChangeText={setVimeoUrl}
+              placeholder="https://vimeo.com/..."
+              keyboardType="url"
             />
+            <Input
+              label="IMDb URL"
+              value={imdbUrlComp}
+              onChangeText={setImdbUrlComp}
+              placeholder="https://www.imdb.com/company/..."
+              keyboardType="url"
+            />
+
+            <Card style={styles.bankCard}>
+              <View style={styles.bankCardHeader}>
+                <Ionicons name="card-outline" size={20} color={Colors.primary} />
+                <Text style={styles.bankCardTitle}>PAN & Bank Details</Text>
+              </View>
+              <Input
+                label="PAN Number"
+                value={panNumberComp}
+                onChangeText={(t) => setPanNumberComp(t.toUpperCase())}
+                placeholder="AAAAA1234A"
+                maxLength={10}
+              />
+              <Input
+                label="Bank Account Name"
+                value={bankAccountNameComp}
+                onChangeText={setBankAccountNameComp}
+                placeholder="Account holder name"
+              />
+              <Input
+                label="Bank Account Number"
+                value={bankAccountNumberComp}
+                onChangeText={setBankAccountNumberComp}
+                placeholder="Account number"
+                keyboardType="numeric"
+              />
+              <Input
+                label="IFSC Code"
+                value={ifscCodeComp}
+                onChangeText={(t) => setIfscCodeComp(t.toUpperCase())}
+                placeholder="e.g. SBIN0001234"
+                maxLength={11}
+              />
+              <Input
+                label="Bank Name"
+                value={bankNameComp}
+                onChangeText={setBankNameComp}
+                placeholder="e.g. State Bank of India"
+              />
+            </Card>
 
             <Input
               label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
@@ -983,19 +1098,59 @@ export default function ProfileEditScreen({ navigation }: any) {
               keyboardType="url"
             />
             <Input
-              label="Bio"
-              value={bio}
-              onChangeText={setBio}
-              placeholder="Short bio"
-              multiline
+              label="Vimeo URL"
+              value={vimeoUrl}
+              onChangeText={setVimeoUrl}
+              placeholder="https://vimeo.com/..."
+              keyboardType="url"
             />
             <Input
-              label="About Us"
-              value={aboutUs}
-              onChangeText={setAboutUs}
-              placeholder="Tell us about your company"
-              multiline
+              label="IMDb URL"
+              value={imdbUrlComp}
+              onChangeText={setImdbUrlComp}
+              placeholder="https://www.imdb.com/company/..."
+              keyboardType="url"
             />
+
+            <Card style={styles.bankCard}>
+              <View style={styles.bankCardHeader}>
+                <Ionicons name="card-outline" size={20} color={Colors.primary} />
+                <Text style={styles.bankCardTitle}>PAN & Bank Details</Text>
+              </View>
+              <Input
+                label="PAN Number"
+                value={panNumberComp}
+                onChangeText={(t) => setPanNumberComp(t.toUpperCase())}
+                placeholder="AAAAA1234A"
+                maxLength={10}
+              />
+              <Input
+                label="Bank Account Name"
+                value={bankAccountNameComp}
+                onChangeText={setBankAccountNameComp}
+                placeholder="Account holder name"
+              />
+              <Input
+                label="Bank Account Number"
+                value={bankAccountNumberComp}
+                onChangeText={setBankAccountNumberComp}
+                placeholder="Account number"
+                keyboardType="numeric"
+              />
+              <Input
+                label="IFSC Code"
+                value={ifscCodeComp}
+                onChangeText={(t) => setIfscCodeComp(t.toUpperCase())}
+                placeholder="e.g. SBIN0001234"
+                maxLength={11}
+              />
+              <Input
+                label="Bank Name"
+                value={bankNameComp}
+                onChangeText={setBankNameComp}
+                placeholder="e.g. State Bank of India"
+              />
+            </Card>
 
             <Input
               label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}

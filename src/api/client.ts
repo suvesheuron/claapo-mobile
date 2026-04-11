@@ -118,27 +118,46 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${_accessToken}`;
   }
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  try {
+    const res = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
 
-  // Transparent token refresh — attempt once on 401
-  if (res.status === 401 && !isRetry && _refreshFn) {
-    const newToken = await _refreshFn();
-    if (newToken) {
-      return request<T>(method, path, body, true);
+    // Transparent token refresh — attempt once on 401
+    if (res.status === 401 && !isRetry && _refreshFn) {
+      const newToken = await _refreshFn();
+      if (newToken) {
+        return request<T>(method, path, body, true);
+      }
     }
-  }
 
-  if (!res.ok) {
-    throw await extractError(res);
-  }
+    if (!res.ok) {
+      throw await extractError(res);
+    }
 
-  // 204 No Content (logout, mark-read, etc.) — return empty object
-  const text = await res.text();
-  return (text ? JSON.parse(text) : {}) as T;
+    // 204 No Content (logout, mark-read, etc.) — return empty object
+    const text = await res.text();
+    return (text ? JSON.parse(text) : {}) as T;
+  } catch (error) {
+    // Handle network errors (offline, timeout, CORS, etc.)
+    if (error instanceof TypeError && error.message === 'Network request failed') {
+      throw new ApiException(0, {
+        code: 0,
+        message: 'Network error. Please check your internet connection and try again.',
+      });
+    }
+    // Re-throw if it's already an ApiException
+    if (error instanceof ApiException) {
+      throw error;
+    }
+    // Handle other errors
+    throw new ApiException(0, {
+      code: 0,
+      message: error instanceof Error ? error.message : 'An unexpected error occurred.',
+    });
+  }
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────

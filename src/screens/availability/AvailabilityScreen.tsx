@@ -57,20 +57,21 @@ const BLOCK_REASONS = [
   'Other',
 ];
 
-// ─── Color map for slot statuses ─────────────────────────────────────────────
+// ─── Color map for slot statuses - ONLY FOUR COLORS ──────────────────────────
+// Green=Available, Yellow=Ongoing, Blue=Completed, Red=Unavailable
 
 const STATUS_COLORS: Record<SlotStatus, { bg: string; text: string }> = {
-  available: { bg: '#DCFCE7', text: '#15803D' },
-  booked: { bg: '#DBEAFE', text: '#1D4ED8' },
-  past_work: { bg: '#DBEAFE', text: '#1D4ED8' },
-  blocked: { bg: '#FEE2E2', text: '#B91C1C' },
+  available: { bg: '#D1FAE5', text: '#065F46' },      // Green
+  booked: { bg: '#FEF3C7', text: '#92400E' },         // Yellow (Ongoing)
+  past_work: { bg: '#BFDBFE', text: '#1E40AF' },      // Blue (Completed)
+  blocked: { bg: '#FECACA', text: '#991B1B' },        // Red (Unavailable)
 };
 
 const STATUS_LABELS: Record<SlotStatus, string> = {
   available: 'Available',
-  booked: 'Booked',
-  past_work: 'Completed',
-  blocked: 'Blocked',
+  booked: 'Ongoing',           // Updated from "Booked"
+  past_work: 'Completed',      // Updated from "Completed" (was same)
+  blocked: 'Unavailable',      // Updated from "Blocked"
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

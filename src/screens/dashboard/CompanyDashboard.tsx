@@ -21,6 +21,7 @@ import { getMyProfile } from '../../api/endpoints/profile';
 import { getProjects } from '../../api/endpoints/projects';
 import { getOutgoingBookings } from '../../api/endpoints/bookings';
 import { api } from '../../api/client';
+import { getProjectDayMessages } from '../../api/endpoints/chat';
 import type { Project, BookingRequest } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
 
@@ -37,8 +38,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const statusConfig = {
   draft: { bg: '#F3F4F6', border: '#E5E7EB', text: '#6B7280', dot: '#9CA3AF', label: 'Draft' },
   open: { bg: '#DBEAFE', border: '#93C5FD', text: '#1D4ED8', dot: '#3B5BDB', label: 'Open' },
-  active: { bg: '#DBEAFE', border: '#93C5FD', text: '#1D4ED8', dot: '#3B5BDB', label: 'Active' },
-  in_progress: { bg: '#FEF9E6', border: '#FDE68A', text: '#92400E', dot: '#F4C430', label: 'In Progress' },
+  active: { bg: '#FEF9E6', border: '#FDE68A', text: '#92400E', dot: '#F59E0B', label: 'Ongoing' },
+  in_progress: { bg: '#FEF9E6', border: '#FDE68A', text: '#92400E', dot: '#F59E0B', label: 'Ongoing' },
   completed: { bg: '#D1FAE5', border: '#6EE7B7', text: '#065F46', dot: '#22C55E', label: 'Completed' },
   cancelled: { bg: '#FEE2E2', border: '#FCA5A5', text: '#B91C1C', dot: '#EF4444', label: 'Cancelled' },
 } as const;
@@ -130,9 +131,9 @@ export default function CompanyDashboard() {
 
   const getProjectStatusColor = (status: string) => {
     switch (status) {
-      case 'active': return Colors.success;
+      case 'active': case 'in_progress': return Colors.warning;
       case 'planning': case 'open': return Colors.info;
-      case 'completed': return Colors.textTertiary;
+      case 'completed': return Colors.success;
       case 'draft': return Colors.textSecondary;
       default: return Colors.textSecondary;
     }
@@ -140,60 +141,24 @@ export default function CompanyDashboard() {
 
   const getProjectStatusBg = (status: string) => {
     switch (status) {
-      case 'active': return Colors.successLight;
+      case 'active': case 'in_progress': return Colors.warningLight;
       case 'planning': case 'open': return Colors.infoLight;
-      case 'completed': return Colors.borderLight;
+      case 'completed': return Colors.successLight;
       case 'draft': return Colors.borderLight;
       default: return Colors.borderLight;
     }
   };
 
-  // Fetch chat messages for a specific project and date
+  // Fetch chat messages for a specific project and date (server-side API)
   const fetchProjectDayChats = useCallback(async (projectId: string, dateIso: string) => {
-    type ConvRow = { id: string; project?: { id: string } | null };
-    type MsgRow = {
-      id: string;
-      content: string | null;
-      createdAt: string;
-      sender?: { displayName?: string };
-    };
-
-    try {
-      const convRes = await api.get<{ items: ConvRow[] }>('/conversations?page=1&limit=100');
-      const convs = (convRes.items ?? []).filter((c) => c.project?.id === projectId);
-      const out: DayChatMessage[] = [];
-
-      for (const c of convs) {
-        let cursor: string | undefined;
-        for (let page = 0; page < 20; page++) {
-          const q = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100';
-          const msgRes = await api.get<{ items: MsgRow[]; nextCursor: string | null }>(`/conversations/${c.id}/messages${q}`);
-          const batch = msgRes.items ?? [];
-
-          for (const m of batch) {
-            const msgDate = new Date(m.createdAt);
-            const msgDateKey = `${msgDate.getFullYear()}-${String(msgDate.getMonth() + 1).padStart(2, '0')}-${String(msgDate.getDate()).padStart(2, '0')}`;
-            if (msgDateKey === dateIso) {
-              out.push({
-                id: m.id,
-                content: m.content,
-                createdAt: m.createdAt,
-                senderLabel: m.sender?.displayName ?? '—',
-                conversationId: c.id,
-              });
-            }
-          }
-
-          cursor = msgRes.nextCursor ?? undefined;
-          if (!cursor || batch.length === 0) break;
-        }
-      }
-
-      out.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-      return out;
-    } catch (err: any) {
-      throw new Error(err?.payload?.message ?? 'Could not load chats');
-    }
+    const res = await getProjectDayMessages(projectId, dateIso);
+    return (res.items ?? []).map((m) => ({
+      id: m.id,
+      content: m.content,
+      createdAt: m.createdAt,
+      senderLabel: m.senderLabel ?? '—',
+      conversationId: m.conversationId,
+    }));
   }, []);
 
   const toggleDayChats = useCallback(
@@ -358,7 +323,10 @@ export default function CompanyDashboard() {
                   <Text style={styles.projectTitle}>{project.title}</Text>
                   <View style={[styles.statusBadge, { backgroundColor: getProjectStatusBg(project.status) }]}>
                     <Text style={[styles.statusText, { color: getProjectStatusColor(project.status) }]}>
-                      {project.status.charAt(0).toUpperCase() + project.status.slice(1)}
+                      {(() => {
+                        const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
+                        return cfg.label;
+                      })()}
                     </Text>
                   </View>
                 </View>
@@ -415,13 +383,28 @@ export default function CompanyDashboard() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            {/* Modal Header */}
+            {/* Modal Header with Summary Pills */}
             <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalDateLabel}>Selected Day</Text>
+              <View style={styles.modalHeaderLeft}>
                 <Text style={styles.modalDateTitle}>
                   {panelDate ? `${panelDate.month} ${panelDate.day}, ${panelDate.year}` : ''}
                 </Text>
+                <View style={styles.summaryPills}>
+                  <View style={styles.summaryPill}>
+                    <Ionicons name="folder-outline" size={12} color={Colors.primary} />
+                    <Text style={styles.summaryPillText}>
+                      {projectsForSelectedDate.length} project{projectsForSelectedDate.length !== 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  {dayChatsItems.length > 0 && (
+                    <View style={styles.summaryPill}>
+                      <Ionicons name="chatbubbles-outline" size={12} color={Colors.success} />
+                      <Text style={styles.summaryPillText}>
+                        {dayChatsItems.length} message{dayChatsItems.length !== 1 ? 's' : ''}
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </View>
               <TouchableOpacity onPress={closePanel} style={styles.closeButton}>
                 <Ionicons name="close" size={24} color={Colors.text} />
@@ -431,11 +414,21 @@ export default function CompanyDashboard() {
             <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
               {/* Projects List */}
               <View style={styles.modalSection}>
-                <Text style={styles.modalSectionTitle}>Projects on this day</Text>
                 {projectsForSelectedDate.length === 0 ? (
                   <View style={styles.emptyModalCard}>
-                    <Ionicons name="calendar-outline" size={32} color={Colors.textTertiary} />
-                    <Text style={styles.emptyModalText}>No projects scheduled</Text>
+                    <Ionicons name="calendar-outline" size={48} color={Colors.textTertiary} />
+                    <Text style={styles.emptyModalTitle}>No projects scheduled</Text>
+                    <Text style={styles.emptyModalSubtitle}>Create a project to get started</Text>
+                    <TouchableOpacity
+                      style={styles.createProjectButton}
+                      onPress={() => {
+                        closePanel();
+                        navigation.navigate('Projects', { screen: 'CreateProject' });
+                      }}
+                    >
+                      <Ionicons name="add-circle-outline" size={18} color={Colors.surface} />
+                      <Text style={styles.createProjectButtonText}>Create Project</Text>
+                    </TouchableOpacity>
                   </View>
                 ) : (
                   projectsForSelectedDate.map((project) => {
@@ -444,15 +437,55 @@ export default function CompanyDashboard() {
 
                     return (
                       <View key={project.id} style={styles.modalProjectCard}>
+                        {/* Status Accent Bar */}
+                        <View style={[styles.projectAccent, { backgroundColor: cfg.dot }]} />
+                        
                         <View style={styles.modalProjectHeader}>
                           <View style={styles.modalProjectInfo}>
                             <Text style={styles.modalProjectTitle}>{project.title}</Text>
-                            <View style={[styles.modalStatusBadge, { backgroundColor: cfg.bg }]}>
-                              <Text style={[styles.modalStatusText, { color: cfg.text }]}>
-                                {cfg.label}
-                              </Text>
-                            </View>
+                            {project.productionHouseName && (
+                              <Text style={styles.modalProjectSubtitle}>{project.productionHouseName}</Text>
+                            )}
+                            {project.locationCity && (
+                              <View style={styles.locationRow}>
+                                <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
+                                <Text style={styles.locationText}>{project.locationCity}</Text>
+                              </View>
+                            )}
                           </View>
+                          <View style={[styles.modalStatusBadge, { backgroundColor: cfg.bg }]}>
+                            <View style={[styles.statusDot, { backgroundColor: cfg.dot }]} />
+                            <Text style={[styles.modalStatusText, { color: cfg.text }]}>
+                              {cfg.label}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Action Buttons */}
+                        <View style={styles.projectActions}>
+                          <TouchableOpacity
+                            style={styles.projectActionButton}
+                            onPress={() => {
+                              closePanel();
+                              navigation.navigate('Projects', { 
+                                screen: 'ProjectDetail', 
+                                params: { projectId: project.id, project } 
+                              });
+                            }}
+                          >
+                            <Ionicons name="eye-outline" size={16} color={Colors.primary} />
+                            <Text style={[styles.projectActionButtonText]}>View</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.projectActionButton}
+                            onPress={() => {
+                              closePanel();
+                              navigation.navigate('Search');
+                            }}
+                          >
+                            <Ionicons name="people-outline" size={16} color={Colors.success} />
+                            <Text style={[styles.projectActionButtonText, { color: Colors.success }]}>Find Crew</Text>
+                          </TouchableOpacity>
                         </View>
 
                         {/* Toggle Chat Button */}
@@ -462,11 +495,11 @@ export default function CompanyDashboard() {
                         >
                           <Ionicons
                             name={isChatOpen ? 'chatbubbles' : 'chatbubbles-outline'}
-                            size={18}
+                            size={16}
                             color={isChatOpen ? Colors.surface : Colors.primary}
                           />
                           <Text style={[styles.chatToggleText, isChatOpen && styles.chatToggleTextActive]}>
-                            {isChatOpen ? 'Hide Chat' : 'Show Chat'}
+                            {isChatOpen ? 'Hide Messages' : 'Show Messages'}
                           </Text>
                         </TouchableOpacity>
 
@@ -489,7 +522,7 @@ export default function CompanyDashboard() {
 
                             {!dayChatsLoading && !dayChatsError && dayChatsItems.length === 0 && (
                               <View style={styles.chatEmpty}>
-                                <Ionicons name="chatbox-ellipses-outline" size={24} color={Colors.textTertiary} />
+                                <Ionicons name="chatbox-ellipses-outline" size={32} color={Colors.textTertiary} />
                                 <Text style={styles.chatEmptyText}>No messages on this day</Text>
                               </View>
                             )}
@@ -529,12 +562,16 @@ export default function CompanyDashboard() {
                   }
                 }}
               >
-                <Ionicons name="document-text-outline" size={20} color={Colors.primary} />
+                <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
                 <Text style={styles.invoiceButtonText}>Invoices issued on this date</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.modalCloseButton} onPress={closePanel}>
-                <Text style={styles.modalCloseButtonText}>Close</Text>
+              <TouchableOpacity style={styles.newProjectButton} onPress={() => {
+                closePanel();
+                navigation.navigate('Projects', { screen: 'CreateProject' });
+              }}>
+                <Ionicons name="add-circle-outline" size={18} color={Colors.surface} />
+                <Text style={styles.newProjectButtonText}>New Project</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -801,12 +838,15 @@ const styles = StyleSheet.create({
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
+  },
+  modalHeaderLeft: {
+    flex: 1,
   },
   modalDateLabel: {
     fontSize: 11,
@@ -820,6 +860,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
     marginTop: 2,
+  },
+  summaryPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  summaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  summaryPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   closeButton: {
     width: 36,
@@ -850,16 +910,93 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     alignItems: 'center',
   },
-  emptyModalText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
+  emptyModalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
     marginTop: Spacing.md,
   },
+  emptyModalSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  createProjectButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.lg,
+  },
+  createProjectButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.surface,
+  },
   modalProjectCard: {
-    backgroundColor: Colors.surfaceMuted,
+    backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.lg,
     marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    overflow: 'hidden',
+  },
+  projectAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+  },
+  modalProjectSubtitle: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  locationText: {
+    fontSize: 12,
+    color: Colors.textTertiary,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 4,
+  },
+  projectActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  projectActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.primary + '30',
+  },
+  projectActionButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   modalProjectHeader: {
     marginBottom: Spacing.md,
@@ -986,22 +1123,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryLight,
     borderRadius: Spacing.borderRadius,
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.primary + '30',
   },
   invoiceButtonText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: Colors.primary,
   },
-  modalCloseButton: {
-    backgroundColor: Colors.surfaceMuted,
-    borderRadius: Spacing.borderRadius,
-    paddingVertical: Spacing.md,
+  newProjectButton: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadius,
   },
-  modalCloseButtonText: {
-    fontSize: 14,
+  newProjectButtonText: {
+    fontSize: 13,
     fontWeight: '600',
-    color: Colors.text,
+    color: Colors.surface,
   },
 });

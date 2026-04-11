@@ -11,6 +11,10 @@ export interface ConversationListItem {
     avatarUrl?: string | null;
     isOnline?: boolean;
   };
+  project?: {
+    id: string;
+    title: string;
+  } | null;
   lastMessage?: {
     id: string;
     content?: string | null;
@@ -34,6 +38,7 @@ export async function getConversations(limit = 100): Promise<ConversationListIte
       id: 'unknown',
       displayName: 'Unknown',
     },
+    project: item.project ?? null,
     createdAt: item.createdAt ?? item.lastMessageAt ?? new Date().toISOString(),
   }));
 }
@@ -67,6 +72,34 @@ export async function getConversationWithUser(
   };
 }
 
+// ─── Project-scoped conversation ────────────────────────────────────────────
+
+export async function createOrGetProjectConversation(
+  projectId: string,
+  otherUserId: string,
+): Promise<{ id: string; project?: { title: string } | null }> {
+  return api.post<{ id: string; project?: { title: string } | null }>('/conversations', {
+    projectId,
+    otherUserId,
+  });
+}
+
+export async function getConversationWithUserForProject(
+  userId: string,
+  projectId: string,
+  limit = 50,
+): Promise<ConversationWithMessages> {
+  const res = await api.get<any>(`/conversations/with/${userId}?projectId=${encodeURIComponent(projectId)}&limit=${limit}`);
+  return {
+    conversation: { id: res.conversationId ?? res.id, ...res },
+    messages: res.items ?? res.messages ?? [],
+    otherUser: res.otherUser ?? res.otherParticipant ?? {
+      id: userId,
+      displayName: 'User',
+    },
+  };
+}
+
 // ─── Send a message ─────────────────────────────────────────────────────────
 
 export interface SendMessagePayload {
@@ -82,6 +115,16 @@ export async function sendMessageToUser(
   const body: SendMessagePayload = { content };
   if (replyToId) body.replyToId = replyToId;
   return api.post<Message>(`/conversations/with/${userId}/messages`, body);
+}
+
+export async function sendMessageToProjectConversation(
+  conversationId: string,
+  content: string,
+  replyToId?: string,
+): Promise<Message> {
+  const body: SendMessagePayload = { content };
+  if (replyToId) body.replyToId = replyToId;
+  return api.post<Message>(`/conversations/${conversationId}/messages`, body);
 }
 
 // ─── Delete message ─────────────────────────────────────────────────────────
@@ -120,5 +163,31 @@ export async function markConversationRead(
 export async function searchMessages(query: string): Promise<Message[]> {
   return api.get<Message[]>(
     `/messages/search?q=${encodeURIComponent(query)}`,
+  );
+}
+
+// ─── Date-wise chat messages for a project ──────────────────────────────────
+
+export interface ProjectDayChatMessage {
+  id: string;
+  content: string | null;
+  createdAt: string;
+  senderLabel: string;
+  conversationId: string;
+  otherParticipantId?: string;
+}
+
+export async function getProjectDayMessages(
+  projectId: string,
+  dateIso: string,
+  limit = 100,
+): Promise<{ items: ProjectDayChatMessage[] }> {
+  const dayStart = new Date(`${dateIso}T00:00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  const startIso = dayStart.toISOString();
+  const endIso = dayEnd.toISOString();
+  return api.get<{ items: ProjectDayChatMessage[] }>(
+    `/conversations/project/${projectId}/messages/by-date?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}&page=1&limit=${limit}`,
   );
 }

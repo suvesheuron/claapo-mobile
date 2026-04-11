@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -23,6 +23,7 @@ import { formatPaise } from '../../utils/currency';
 import type { Project } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
+import { useFocusEffect } from '@react-navigation/native';
 
 interface LineItem {
   key: string;
@@ -46,7 +47,7 @@ function parseYMD(ymd: string): Date | null {
   return dt;
 }
 
-export default function CreateInvoiceScreen({ navigation }: any) {
+export default function CreateInvoiceScreen({ navigation, route }: any) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [showProjectPicker, setShowProjectPicker] = useState(false);
@@ -58,6 +59,11 @@ export default function CreateInvoiceScreen({ navigation }: any) {
   const [loading, setLoading] = useState(false);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const user = useAuthStore((s) => s.user);
+
+  // Get params from calendar date click (optional)
+  const initialProjectId = route?.params?.projectId;
+  const initialRecipientUserId = route?.params?.recipientUserId;
+  const initialBooking = route?.params?.booking;
 
   useEffect(() => {
     (async () => {
@@ -78,13 +84,40 @@ export default function CreateInvoiceScreen({ navigation }: any) {
           uniqueProjects.push(p as Project);
         }
         setProjects(uniqueProjects);
+        
+        // Pre-select project if provided from calendar
+        if (initialProjectId) {
+          setSelectedProjectId(initialProjectId);
+          
+          // Pre-fill line item if booking info is available
+          if (initialBooking) {
+            const rolePart = initialBooking.roleName?.trim();
+            const titlePart = initialBooking.projectTitle?.trim();
+            const description = [titlePart, rolePart].filter(Boolean).join(' — ') || 'Services rendered';
+            if (initialBooking.rateOffered != null) {
+              setLineItems([{
+                key: generateKey(),
+                description,
+                quantity: '1',
+                unitPrice: String(initialBooking.rateOffered / 100),
+              }]);
+            } else {
+              setLineItems([{
+                key: generateKey(),
+                description,
+                quantity: '1',
+                unitPrice: '',
+              }]);
+            }
+          }
+        }
       } catch {
         // silently fail
       } finally {
         setProjectsLoading(false);
       }
     })();
-  }, []);
+  }, [initialProjectId, initialBooking]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
 
@@ -124,7 +157,7 @@ export default function CreateInvoiceScreen({ navigation }: any) {
       return;
     }
 
-    let recipientUserId: string | undefined = selectedProject?.companyUserId;
+    let recipientUserId = initialRecipientUserId ?? selectedProject?.companyUserId;
     // Fallback: incoming booking project might not contain companyUserId, so fetch full project.
     if (!recipientUserId) {
       try {
@@ -195,7 +228,15 @@ export default function CreateInvoiceScreen({ navigation }: any) {
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={24} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Create Invoice</Text>
+        <View style={styles.headerCenter}>
+          <View style={styles.headerIcon}>
+            <Ionicons name="document-text" size={20} color={Colors.primary} />
+          </View>
+          <View>
+            <Text style={styles.headerTitle}>Create Invoice</Text>
+            <Text style={styles.headerSubtitle}>For a project you were booked on</Text>
+          </View>
+        </View>
         <View style={{ width: 24 }} />
       </View>
 
@@ -280,7 +321,14 @@ export default function CreateInvoiceScreen({ navigation }: any) {
 
         {/* Line Items */}
         <Card style={styles.section}>
-          <Text style={styles.sectionLabel}>Line Items</Text>
+          <View style={styles.lineItemsHeader}>
+            <Text style={styles.sectionLabel}>Line Items</Text>
+            <TouchableOpacity style={styles.addItemBtn} onPress={addLineItem}>
+              <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
+              <Text style={styles.addItemText}>Add Item</Text>
+            </TouchableOpacity>
+          </View>
+          
           {lineItems.map((item, idx) => (
             <View key={item.key} style={styles.lineItem}>
               <View style={styles.lineItemHeader}>
@@ -295,12 +343,12 @@ export default function CreateInvoiceScreen({ navigation }: any) {
                 label="Description"
                 value={item.description}
                 onChangeText={(val) => updateLineItem(item.key, 'description', val)}
-                placeholder="Service description"
+                placeholder="Service description (e.g. Direction services)"
               />
               <View style={styles.lineItemRow}>
                 <View style={styles.lineItemHalf}>
                   <Input
-                    label="Quantity"
+                    label="Qty"
                     value={item.quantity}
                     onChangeText={(val) => updateLineItem(item.key, 'quantity', val)}
                     keyboardType="numeric"
@@ -310,11 +358,11 @@ export default function CreateInvoiceScreen({ navigation }: any) {
                 <View style={styles.lineItemGap} />
                 <View style={styles.lineItemHalf}>
                   <Input
-                    label="Unit Price (INR)"
+                    label="₹ Rate"
                     value={item.unitPrice}
                     onChangeText={(val) => updateLineItem(item.key, 'unitPrice', val)}
                     keyboardType="numeric"
-                    placeholder="0.00"
+                    placeholder="0"
                   />
                 </View>
               </View>
@@ -326,10 +374,6 @@ export default function CreateInvoiceScreen({ navigation }: any) {
               </View>
             </View>
           ))}
-          <TouchableOpacity style={styles.addItemBtn} onPress={addLineItem}>
-            <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
-            <Text style={styles.addItemText}>Add Line Item</Text>
-          </TouchableOpacity>
         </Card>
 
         {/* Totals */}
@@ -347,6 +391,15 @@ export default function CreateInvoiceScreen({ navigation }: any) {
             <Text style={styles.grandTotalValue}>{formatPaise(total)}</Text>
           </View>
         </Card>
+
+        {/* GST Note */}
+        <View style={styles.gstNote}>
+          <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} style={styles.gstNoteIcon} />
+          <Text style={styles.gstNoteText}>
+            GST @ 18% is auto-calculated and added to your invoice total.
+            The invoice will be created as a <Text style={styles.gstNoteBold}>Draft</Text> — you can review and send it from the invoice detail page.
+          </Text>
+        </View>
 
         {/* Due Date */}
         <Card style={styles.section}>
@@ -407,11 +460,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.screenPadding,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.lg,
+  },
+  headerCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    flex: 1,
+  },
+  headerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   headerTitle: {
     ...Typography.h3,
     color: Colors.text,
+  },
+  headerSubtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
   },
   content: {
     padding: Spacing.screenPadding,
@@ -426,6 +497,23 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: Spacing.md,
+  },
+  lineItemsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  addItemBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  addItemText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+    marginLeft: Spacing.xs,
   },
   pickerButton: {
     flexDirection: 'row',
@@ -534,16 +622,6 @@ const styles = StyleSheet.create({
     ...Typography.bodyBold,
     color: Colors.text,
   },
-  addItemBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.md,
-  },
-  addItemText: {
-    ...Typography.bodyBold,
-    color: Colors.primary,
-    marginLeft: Spacing.sm,
-  },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -570,5 +648,28 @@ const styles = StyleSheet.create({
   grandTotalValue: {
     ...Typography.h3,
     color: Colors.primary,
+  },
+  gstNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.screenPadding,
+    marginBottom: Spacing.lg,
+    padding: Spacing.md,
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Spacing.borderRadius,
+  },
+  gstNoteIcon: {
+    marginTop: 2,
+  },
+  gstNoteText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    flex: 1,
+    lineHeight: 20,
+  },
+  gstNoteBold: {
+    fontWeight: '600',
+    color: Colors.text,
   },
 });

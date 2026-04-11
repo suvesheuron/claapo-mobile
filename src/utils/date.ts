@@ -28,3 +28,10 @@ export function timeSince(dateStr: string): string {
   if (days < 7) return `${days}d`;
   return new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
+
+export function getDateRangeIso(dateIso: string): { startIso: string; endIso: string } {
+  const dayStart = new Date(`${dateIso}T00:00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  return { startIso: dayStart.toISOString(), endIso: dayEnd.toISOString() };
+}

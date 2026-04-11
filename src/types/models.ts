@@ -61,7 +61,8 @@ export interface IndividualProfile {
   bio?: string | null;
   aboutMe?: string | null;
   skills: string[];
-  genre?: string | null;
+  genres?: string[] | null;
+  address?: string | null;
   locationCity?: string | null;
   locationState?: string | null;
   lat?: number | null;
@@ -74,6 +75,7 @@ export interface IndividualProfile {
   linkedinUrl?: string | null;
   twitterUrl?: string | null;
   youtubeUrl?: string | null;
+  vimeoUrl?: string | null;
   profileScore: number;
   isAvailable: boolean;
   panNumber?: string | null;
@@ -97,6 +99,8 @@ export interface CompanyProfile {
   linkedinUrl?: string | null;
   twitterUrl?: string | null;
   youtubeUrl?: string | null;
+  vimeoUrl?: string | null;
+  imdbUrl?: string | null;
   address?: string | null;
   locationCity?: string | null;
   locationState?: string | null;
@@ -104,6 +108,10 @@ export interface CompanyProfile {
   aboutUs?: string | null;
   logoKey?: string | null;
   isGstVerified: boolean;
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  ifscCode?: string | null;
+  bankName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -115,18 +123,25 @@ export interface VendorProfile {
   vendorType: VendorType;
   vendorServiceCategory?: string | null;
   gstNumber?: string | null;
+  panNumber?: string | null;
   isGstVerified: boolean;
   website?: string | null;
   instagramUrl?: string | null;
   linkedinUrl?: string | null;
   twitterUrl?: string | null;
   youtubeUrl?: string | null;
+  vimeoUrl?: string | null;
+  imdbUrl?: string | null;
   logoKey?: string | null;
   address?: string | null;
   locationCity?: string | null;
   locationState?: string | null;
   bio?: string | null;
   aboutUs?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  ifscCode?: string | null;
+  bankName?: string | null;
   equipment?: VendorProfileEquipmentSummary[] | null;
   createdAt: string;
   updatedAt: string;
@@ -282,6 +297,27 @@ export interface Invoice {
   recipient?: User;
   lineItems?: InvoiceLineItem[];
   attachments?: InvoiceAttachment[];
+  // Extended details for invoices (from backend API)
+  issuerDetails?: {
+    name: string;
+    gstNumber?: string | null;
+    panNumber?: string | null;
+    address?: string | null;
+    bankAccountName?: string | null;
+    bankAccountNumber?: string | null;
+    ifscCode?: string | null;
+    bankName?: string | null;
+  };
+  recipientDetails?: {
+    name: string;
+    gstNumber?: string | null;
+    panNumber?: string | null;
+    address?: string | null;
+    bankAccountName?: string | null;
+    bankAccountNumber?: string | null;
+    ifscCode?: string | null;
+    bankName?: string | null;
+  };
 }
 
 export interface InvoiceLineItem {

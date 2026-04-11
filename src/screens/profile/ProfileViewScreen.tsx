@@ -8,6 +8,7 @@ import {
   Linking,
   Alert,
   StyleSheet,
+  Clipboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -63,7 +64,7 @@ export default function ProfileViewScreen({ navigation }: any) {
           bio: ind.bio ?? null,
           aboutMe: ind.aboutMe ?? null,
           skills: ind.skills ?? [],
-          genre: ind.genre ?? null,
+          genres: ind.genres ?? null,
           locationCity: ind.locationCity ?? null,
           locationState: ind.locationState ?? null,
           dailyBudget: ind.dailyBudget ?? null,
@@ -84,7 +85,7 @@ export default function ProfileViewScreen({ navigation }: any) {
           bio: ind.bio ?? null,
           aboutMe: ind.aboutMe ?? null,
           skills: ind.skills ?? [],
-          genre: ind.genre ?? null,
+          genres: ind.genres ?? null,
           locationCity: ind.locationCity ?? null,
           locationState: ind.locationState ?? null,
           dailyBudget: ind.dailyBudget ?? null,
@@ -215,6 +216,11 @@ export default function ProfileViewScreen({ navigation }: any) {
     });
   };
 
+  const copyToClipboard = (text: string, label: string) => {
+    Clipboard.setString(text);
+    Alert.alert('Copied', `${label} copied to clipboard`);
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
@@ -280,10 +286,19 @@ export default function ProfileViewScreen({ navigation }: any) {
               {/* Info */}
               <Text style={styles.displayName}>{ind.displayName}</Text>
               {ind.bio && <Text style={styles.bio}>{ind.bio}</Text>}
-              {ind.genre && (
-                <View style={styles.genreChip}>
-                  <Ionicons name="film-outline" size={14} color={Colors.primary} />
-                  <Text style={styles.genreText}>{ind.genre}</Text>
+              {ind.genres && ind.genres.length > 0 && (
+                <View style={styles.genresContainer}>
+                  {ind.genres.slice(0, 3).map((g, i) => (
+                    <View key={i} style={styles.genreChip}>
+                      <Ionicons name="film-outline" size={14} color={Colors.primary} />
+                      <Text style={styles.genreText}>{g}</Text>
+                    </View>
+                  ))}
+                  {ind.genres.length > 3 && (
+                    <View style={styles.genreChip}>
+                      <Text style={styles.genreText}>+{ind.genres.length - 3}</Text>
+                    </View>
+                  )}
                 </View>
               )}
             </Card>
@@ -494,18 +509,6 @@ export default function ProfileViewScreen({ navigation }: any) {
                 <Ionicons name="business-outline" size={18} color={Colors.primary} />
                 <Text style={styles.sectionLabel}>Company Information</Text>
               </View>
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-checkmark-outline" size={18} color={comp.isGstVerified ? Colors.success : Colors.textTertiary} />
-                <Text style={styles.detailText}>
-                  GST: {comp.isGstVerified ? 'Verified' : 'Not Verified'}
-                </Text>
-              </View>
-              {comp.panNumber && (
-                <View style={styles.detailRow}>
-                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
-                  <Text style={styles.detailText}>PAN: {comp.panNumber}</Text>
-                </View>
-              )}
               {(comp.locationCity || comp.locationState) && (
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
@@ -520,10 +523,77 @@ export default function ProfileViewScreen({ navigation }: any) {
                   <Text style={styles.detailText}>{comp.address}</Text>
                 </View>
               )}
+              <View style={styles.detailRow}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={comp.isGstVerified ? Colors.success : Colors.textTertiary} />
+                <Text style={styles.detailText}>
+                  GST: {comp.isGstVerified ? 'Verified' : 'Not Verified'}
+                </Text>
+              </View>
+              {comp.gstNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="shield-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>GSTIN: {comp.gstNumber}</Text>
+                </View>
+              )}
+              {comp.panNumber && (
+                <TouchableOpacity
+                  style={styles.copyableRow}
+                  onPress={() => copyToClipboard(comp.panNumber!, 'PAN')}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>PAN: {comp.panNumber}</Text>
+                  <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                </TouchableOpacity>
+              )}
             </Card>
 
+            {/* Bank Details */}
+            {(comp.bankAccountName || comp.bankAccountNumber || comp.ifscCode) && (
+              <Card style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                </View>
+                {comp.bankAccountName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="person-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account Name: {comp.bankAccountName}</Text>
+                  </View>
+                )}
+                {comp.bankAccountNumber && (
+                  <TouchableOpacity
+                    style={styles.copyableRow}
+                    onPress={() => copyToClipboard(comp.bankAccountNumber!, 'Account Number')}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account No: {comp.bankAccountNumber}</Text>
+                    <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                  </TouchableOpacity>
+                )}
+                {comp.ifscCode && (
+                  <TouchableOpacity
+                    style={styles.copyableRow}
+                    onPress={() => copyToClipboard(comp.ifscCode!, 'IFSC Code')}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="business-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>IFSC: {comp.ifscCode}</Text>
+                    <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                  </TouchableOpacity>
+                )}
+                {comp.bankName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="home-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Bank: {comp.bankName}</Text>
+                  </View>
+                )}
+              </Card>
+            )}
+
             {/* Social Links */}
-            {(comp.website || comp.instagramUrl || comp.linkedinUrl || comp.twitterUrl || comp.youtubeUrl) && (
+            {(comp.website || comp.instagramUrl || comp.linkedinUrl || comp.twitterUrl || comp.youtubeUrl || comp.vimeoUrl || comp.imdbUrl) && (
               <Card style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Ionicons name="globe-outline" size={18} color={Colors.primary} />
@@ -536,6 +606,16 @@ export default function ProfileViewScreen({ navigation }: any) {
                   >
                     <Ionicons name="globe-outline" size={18} color={Colors.primary} />
                     <Text style={styles.linkText}>Website</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.imdbUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.imdbUrl!)}
+                  >
+                    <Ionicons name="film-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>IMDb</Text>
                     <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
                   </TouchableOpacity>
                 )}
@@ -576,6 +656,16 @@ export default function ProfileViewScreen({ navigation }: any) {
                   >
                     <Ionicons name="logo-youtube" size={18} color={Colors.error} />
                     <Text style={styles.linkText}>YouTube</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {comp.vimeoUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(comp.vimeoUrl!)}
+                  >
+                    <Ionicons name="videocam-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Vimeo</Text>
                     <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
                   </TouchableOpacity>
                 )}
@@ -643,18 +733,6 @@ export default function ProfileViewScreen({ navigation }: any) {
                 <Ionicons name="business-outline" size={18} color={Colors.primary} />
                 <Text style={styles.sectionLabel}>Business Information</Text>
               </View>
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-checkmark-outline" size={18} color={vend.isGstVerified ? Colors.success : Colors.textTertiary} />
-                <Text style={styles.detailText}>
-                  GST: {vend.isGstVerified ? 'Verified' : 'Not Verified'}
-                </Text>
-              </View>
-              {vend.gstNumber && (
-                <View style={styles.detailRow}>
-                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
-                  <Text style={styles.detailText}>GSTIN: {vend.gstNumber}</Text>
-                </View>
-              )}
               {(vend.locationCity || vend.locationState) && (
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
@@ -669,10 +747,77 @@ export default function ProfileViewScreen({ navigation }: any) {
                   <Text style={styles.detailText}>{vend.address}</Text>
                 </View>
               )}
+              <View style={styles.detailRow}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={vend.isGstVerified ? Colors.success : Colors.textTertiary} />
+                <Text style={styles.detailText}>
+                  GST: {vend.isGstVerified ? 'Verified' : 'Not Verified'}
+                </Text>
+              </View>
+              {vend.gstNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="shield-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>GSTIN: {vend.gstNumber}</Text>
+                </View>
+              )}
+              {vend.panNumber && (
+                <TouchableOpacity
+                  style={styles.copyableRow}
+                  onPress={() => copyToClipboard(vend.panNumber!, 'PAN')}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>PAN: {vend.panNumber}</Text>
+                  <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                </TouchableOpacity>
+              )}
             </Card>
 
+            {/* Bank Details */}
+            {(vend.bankAccountName || vend.bankAccountNumber || vend.ifscCode) && (
+              <Card style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                </View>
+                {vend.bankAccountName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="person-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account Name: {vend.bankAccountName}</Text>
+                  </View>
+                )}
+                {vend.bankAccountNumber && (
+                  <TouchableOpacity
+                    style={styles.copyableRow}
+                    onPress={() => copyToClipboard(vend.bankAccountNumber!, 'Account Number')}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Account No: {vend.bankAccountNumber}</Text>
+                    <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                  </TouchableOpacity>
+                )}
+                {vend.ifscCode && (
+                  <TouchableOpacity
+                    style={styles.copyableRow}
+                    onPress={() => copyToClipboard(vend.ifscCode!, 'IFSC Code')}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="business-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>IFSC: {vend.ifscCode}</Text>
+                    <Ionicons name="copy-outline" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
+                  </TouchableOpacity>
+                )}
+                {vend.bankName && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="home-outline" size={18} color={Colors.textTertiary} />
+                    <Text style={styles.detailText}>Bank: {vend.bankName}</Text>
+                  </View>
+                )}
+              </Card>
+            )}
+
             {/* Social Links */}
-            {(vend.website || vend.instagramUrl || vend.linkedinUrl || vend.twitterUrl || vend.youtubeUrl) && (
+            {(vend.website || vend.instagramUrl || vend.linkedinUrl || vend.twitterUrl || vend.youtubeUrl || vend.vimeoUrl || vend.imdbUrl) && (
               <Card style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Ionicons name="globe-outline" size={18} color={Colors.primary} />
@@ -685,6 +830,16 @@ export default function ProfileViewScreen({ navigation }: any) {
                   >
                     <Ionicons name="globe-outline" size={18} color={Colors.primary} />
                     <Text style={styles.linkText}>Website</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.imdbUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.imdbUrl!)}
+                  >
+                    <Ionicons name="film-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>IMDb</Text>
                     <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
                   </TouchableOpacity>
                 )}
@@ -725,6 +880,16 @@ export default function ProfileViewScreen({ navigation }: any) {
                   >
                     <Ionicons name="logo-youtube" size={18} color={Colors.error} />
                     <Text style={styles.linkText}>YouTube</Text>
+                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
+                  </TouchableOpacity>
+                )}
+                {vend.vimeoUrl && (
+                  <TouchableOpacity
+                    style={styles.linkRow}
+                    onPress={() => openUrl(vend.vimeoUrl!)}
+                  >
+                    <Ionicons name="videocam-outline" size={18} color={Colors.primary} />
+                    <Text style={styles.linkText}>Vimeo</Text>
                     <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
                   </TouchableOpacity>
                 )}
@@ -876,6 +1041,12 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     paddingHorizontal: Spacing.xxl,
   },
+  genresContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+  },
   genreChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1000,6 +1171,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  copyableRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: Spacing.md,

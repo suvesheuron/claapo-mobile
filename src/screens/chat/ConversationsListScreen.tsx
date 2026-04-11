@@ -98,6 +98,8 @@ const ConversationsListScreen: React.FC = () => {
       userId: conv.otherUser.id,
       displayName: conv.otherUser.displayName,
       avatarUrl: conv.otherUser.avatarUrl,
+      projectId: conv.project?.id,
+      projectTitle: conv.project?.title,
     });
   };
 
@@ -149,6 +151,11 @@ const ConversationsListScreen: React.FC = () => {
               {item.lastMessageAt ? timeSince(item.lastMessageAt) : ''}
             </Text>
           </View>
+          {item.project?.title && (
+            <Text style={styles.projectName} numberOfLines={1}>
+              {item.project.title}
+            </Text>
+          )}
           <View style={styles.conversationRow}>
             <Text
               style={[
@@ -417,6 +424,13 @@ const styles = StyleSheet.create({
   timestampUnread: {
     color: Colors.primary,
     fontWeight: '600',
+  },
+  projectName: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: 2,
+    marginBottom: 2,
+    fontWeight: '500',
   },
   messagePreview: {
     ...Typography.caption,

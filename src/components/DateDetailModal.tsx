@@ -39,20 +39,21 @@ interface DateDetailModalProps {
   onOpenChat?: (userId: string, userName: string) => void;
   onViewInvoice?: (invoiceId: string) => void;
   onCreateInvoice?: (booking: BookingWithDetails) => void;
+  onViewInvoicesForDate?: (date: string) => void;
 }
 
 const STATUS_LABELS: Record<SlotStatus, string> = {
   available: 'Available',
-  booked: 'Booked',
+  booked: 'Ongoing',
   past_work: 'Completed',
-  blocked: 'Blocked',
+  blocked: 'Unavailable',
 };
 
 const STATUS_COLORS: Record<SlotStatus, { bg: string; text: string }> = {
-  available: { bg: '#DCFCE7', text: '#15803D' },
-  booked: { bg: '#DBEAFE', text: '#1D4ED8' },
-  past_work: { bg: '#DBEAFE', text: '#1D4ED8' },
-  blocked: { bg: '#FEE2E2', text: '#B91C1C' },
+  available: { bg: '#D1FAE5', text: '#065F46' },      // Green
+  booked: { bg: '#FEF3C7', text: '#92400E' },         // Yellow (Ongoing)
+  past_work: { bg: '#BFDBFE', text: '#1E40AF' },      // Blue (Completed)
+  blocked: { bg: '#FECACA', text: '#991B1B' },        // Red (Unavailable)
 };
 
 const BLOCK_REASONS = [
@@ -76,6 +77,7 @@ export default function DateDetailModal({
   onOpenChat,
   onViewInvoice,
   onCreateInvoice,
+  onViewInvoicesForDate,
 }: DateDetailModalProps) {
   const [blockMode, setBlockMode] = useState(false);
   const [blockReason, setBlockReason] = useState(BLOCK_REASONS[0]);
@@ -397,11 +399,17 @@ export default function DateDetailModal({
             )}
 
             {/* Invoices Link */}
-            <View style={styles.footer}>
-              <Text style={styles.footerText}>
-                📄 View invoices for this date in Invoices screen
-              </Text>
-            </View>
+            {onViewInvoicesForDate && selectedDate && (
+              <TouchableOpacity
+                style={styles.invoicesButton}
+                onPress={() => onViewInvoicesForDate(selectedDate)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+                <Text style={styles.invoicesButtonText}>View Invoices for This Date</Text>
+                <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+              </TouchableOpacity>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -666,5 +674,22 @@ const styles = StyleSheet.create({
   footerText: {
     ...Typography.small,
     color: Colors.textSecondary,
+  },
+  invoicesButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primary + '30',
+  },
+  invoicesButtonText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+    fontWeight: '600',
   },
 });

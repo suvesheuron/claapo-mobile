@@ -51,8 +51,8 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   const [shootDates, setShootDates] = useState<string[]>(
     editingProject?.shootDates?.map((d) => d.slice(0, 10)) ?? [],
   );
-  const [shootLocations, setShootLocations] = useState(
-    editingProject?.shootLocations?.join(', ') ?? '',
+  const [shootLocations, setShootLocations] = useState<string[]>(
+    editingProject?.shootLocations ?? [''],
   );
   const [locationCity, setLocationCity] = useState(editingProject?.locationCity ?? '');
 
@@ -168,10 +168,7 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [handleBack]);
 
   const handleCreate = async () => {
-    const shootLocationsArr = shootLocations
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const filteredShootLocations = shootLocations.map((s) => s.trim()).filter(Boolean);
 
     const payload: CreateProjectPayload = {
       title: title.trim(),
@@ -181,7 +178,7 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
       endDate: endDate.trim(),
       deliveryDate: deliveryDate.trim() || undefined,
       shootDates: shootDates.length > 0 ? shootDates : undefined,
-      shootLocations: shootLocationsArr.length > 0 ? shootLocationsArr : undefined,
+      shootLocations: filteredShootLocations.length > 0 ? filteredShootLocations : undefined,
       locationCity: locationCity.trim() || undefined,
       budget: budget ? parseInt(budget, 10) : undefined,
     };
@@ -449,13 +446,47 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
         leftIcon="location-outline"
       />
 
-      <Input
-        label="Shoot Locations"
-        value={shootLocations}
-        onChangeText={setShootLocations}
-        placeholder="Mumbai Film City, Lonavala, ..."
-        leftIcon="navigate-outline"
-      />
+      <View style={styles.shootLocationsSection}>
+        <View style={styles.shootLocationsHeader}>
+          <Text style={styles.shootLocationsLabel}>Shoot Locations</Text>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setShootLocations((prev) => [...prev, ''])}
+            style={styles.addLocationBtn}
+          >
+            <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
+            <Text style={styles.addLocationText}>Add Location</Text>
+          </TouchableOpacity>
+        </View>
+
+        {shootLocations.map((loc, index) => (
+          <View key={index} style={styles.locationInputRow}>
+            <View style={styles.locationInputWrapper}>
+              <Ionicons name="location-outline" size={18} color={Colors.textTertiary} style={styles.locationIcon} />
+              <Input
+                label=""
+                value={loc}
+                onChangeText={(val) => {
+                  const updated = [...shootLocations];
+                  updated[index] = val;
+                  setShootLocations(updated);
+                }}
+                placeholder={`Location ${index + 1} e.g., Ladakh`}
+                leftIcon={undefined}
+              />
+            </View>
+            {shootLocations.length > 1 && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setShootLocations((prev) => prev.filter((_, i) => i !== index))}
+                style={styles.removeLocationBtn}
+              >
+                <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
+              </TouchableOpacity>
+            )}
+          </View>
+        ))}
+      </View>
     </>
   );
 
@@ -663,6 +694,49 @@ const styles = StyleSheet.create({
   addShootDateText: {
     ...Typography.captionBold,
     color: Colors.primary,
+  },
+  shootLocationsSection: {
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  shootLocationsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  shootLocationsLabel: {
+    ...Typography.captionBold,
+    color: Colors.text,
+  },
+  addLocationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  addLocationText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  locationInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  locationInputWrapper: {
+    flex: 1,
+  },
+  locationIcon: {
+    position: 'absolute',
+    left: 12,
+    top: 14,
+    zIndex: 1,
+  },
+  removeLocationBtn: {
+    padding: Spacing.xs,
+    marginTop: Spacing.sm,
   },
 });
 

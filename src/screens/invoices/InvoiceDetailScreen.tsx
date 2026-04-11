@@ -12,7 +12,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import {
@@ -271,19 +271,117 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         {/* From / To */}
         <Card style={styles.section}>
           <View style={styles.partyRow}>
+            {/* From Section */}
             <View style={styles.partyCol}>
               <Text style={styles.partyLabel}>From</Text>
               <Text style={styles.partyName}>{getDisplayName(invoice.issuer)}</Text>
               {invoice.issuer?.email && (
                 <Text style={styles.partyEmail}>{invoice.issuer.email}</Text>
               )}
+              
+              {/* GST and PAN numbers */}
+              {(invoice.issuerDetails?.gstNumber || invoice.issuerDetails?.panNumber) && (
+                <View style={styles.taxNumbers}>
+                  {invoice.issuerDetails?.gstNumber && (
+                    <Text style={styles.taxNumberText}>
+                      GST: {invoice.issuerDetails.gstNumber}
+                    </Text>
+                  )}
+                  {invoice.issuerDetails?.panNumber && (
+                    <Text style={styles.taxNumberText}>
+                      PAN: {invoice.issuerDetails.panNumber}
+                    </Text>
+                  )}
+                </View>
+              )}
+              
+              {/* Address */}
+              {invoice.issuerDetails?.address && (
+                <Text style={styles.partyAddress} numberOfLines={3}>
+                  {invoice.issuerDetails.address}
+                </Text>
+              )}
+              
+              {/* Bank Details */}
+              {(invoice.issuerDetails?.bankName || 
+                invoice.issuerDetails?.bankAccountName || 
+                invoice.issuerDetails?.bankAccountNumber || 
+                invoice.issuerDetails?.ifscCode) && (
+                <View style={styles.bankDetails}>
+                  <Text style={styles.bankDetailsLabel}>Bank details</Text>
+                  {invoice.issuerDetails?.bankName && (
+                    <Text style={styles.bankDetailText}>{invoice.issuerDetails.bankName}</Text>
+                  )}
+                  {invoice.issuerDetails?.bankAccountName && (
+                    <Text style={styles.bankDetailText}>{invoice.issuerDetails.bankAccountName}</Text>
+                  )}
+                  {invoice.issuerDetails?.bankAccountNumber && (
+                    <Text style={styles.bankDetailText}>
+                      A/c {invoice.issuerDetails.bankAccountNumber}
+                    </Text>
+                  )}
+                  {invoice.issuerDetails?.ifscCode && (
+                    <Text style={styles.bankDetailText}>
+                      IFSC {invoice.issuerDetails.ifscCode}
+                    </Text>
+                  )}
+                </View>
+              )}
             </View>
+            
             <Ionicons name="arrow-forward" size={20} color={Colors.textTertiary} />
-            <View style={[styles.partyCol, { alignItems: 'flex-end' }]}>
+            
+            {/* To Section */}
+            <View style={styles.partyCol}>
               <Text style={styles.partyLabel}>To</Text>
               <Text style={styles.partyName}>{getDisplayName(invoice.recipient)}</Text>
               {invoice.recipient?.email && (
                 <Text style={styles.partyEmail}>{invoice.recipient.email}</Text>
+              )}
+              
+              {/* GST and PAN numbers */}
+              {invoice.recipientDetails?.gstNumber && (
+                <Text style={styles.taxNumberText}>
+                  GST: {invoice.recipientDetails.gstNumber}
+                </Text>
+              )}
+              {invoice.recipientDetails?.panNumber && (
+                <Text style={styles.taxNumberText}>
+                  PAN: {invoice.recipientDetails.panNumber}
+                </Text>
+              )}
+              
+              {/* Address */}
+              {invoice.recipientDetails?.address && (
+                <Text style={styles.partyAddress} numberOfLines={3}>
+                  {invoice.recipientDetails.address}
+                </Text>
+              )}
+              
+              {/* Bank Details */}
+              {(invoice.recipientDetails?.bankName || 
+                invoice.recipientDetails?.bankAccountName || 
+                invoice.recipientDetails?.bankAccountNumber || 
+                invoice.recipientDetails?.ifscCode) && (
+                <View style={styles.bankDetails}>
+                  <Text style={styles.bankDetailsLabel}>Bank details</Text>
+                  {invoice.recipientDetails?.bankName && (
+                    <Text style={styles.bankDetailText}>{invoice.recipientDetails.bankName}</Text>
+                  )}
+                  {invoice.recipientDetails?.bankAccountName && (
+                    <Text style={styles.bankDetailText}>{invoice.recipientDetails.bankAccountName}</Text>
+                  )}
+                  {invoice.recipientDetails?.bankAccountNumber && (
+                    <Text style={styles.bankDetailText}>
+                      A/c {invoice.recipientDetails.bankAccountNumber}
+                    </Text>
+                  )}
+                  {invoice.recipientDetails?.ifscCode && (
+                    <Text style={styles.bankDetailText}>
+                      IFSC {invoice.recipientDetails.ifscCode}
+                    </Text>
+                  )}
+                </View>
               )}
             </View>
           </View>
@@ -311,9 +409,41 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               }
             }}
           >
-            <Card style={styles.section}>
-              <Text style={styles.sectionLabel}>Project</Text>
+            <Card style={styles.projectCard}>
+              <View style={styles.projectHeader}>
+                <Ionicons name="folder-outline" size={18} color={Colors.primary} />
+                <Text style={styles.projectLabel}>Project Details</Text>
+              </View>
               <Text style={styles.projectTitle}>{invoice.project.title}</Text>
+              
+              {/* Shoot Dates */}
+              {invoice.project.shootDates && invoice.project.shootDates.length > 0 && (
+                <View style={styles.projectDetailRow}>
+                  <Ionicons name="calendar-outline" size={14} color={Colors.textTertiary} style={styles.projectDetailIcon} />
+                  <Text style={styles.projectDetailLabel}>Shoot Dates:</Text>
+                  <Text style={styles.projectDetailValue}>
+                    {invoice.project.shootDates.map((d) => 
+                      new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                    ).join(', ')}
+                  </Text>
+                </View>
+              )}
+              
+              {/* Shoot Locations */}
+              {invoice.project.shootLocations && invoice.project.shootLocations.length > 0 && (
+                <View style={styles.projectDetailRow}>
+                  <Ionicons name="location-outline" size={14} color={Colors.textTertiary} style={styles.projectDetailIcon} />
+                  <Text style={styles.projectDetailLabel}>Location:</Text>
+                  <Text style={styles.projectDetailValue}>
+                    {invoice.project.shootLocations.join(', ')}
+                  </Text>
+                </View>
+              )}
+              
+              <View style={styles.projectTapHint}>
+                <Ionicons name="arrow-forward" size={14} color={Colors.textTertiary} />
+                <Text style={styles.projectTapHintText}>Tap to view project</Text>
+              </View>
             </Card>
           </TouchableOpacity>
         )}
@@ -544,9 +674,95 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 2,
   },
+  taxNumbers: {
+    marginTop: Spacing.xs,
+  },
+  taxNumberText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  partyAddress: {
+    ...Typography.caption,
+    color: Colors.text,
+    marginTop: Spacing.xs,
+    lineHeight: 18,
+  },
+  bankDetails: {
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  bankDetailsLabel: {
+    ...Typography.captionBold,
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  bankDetailText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  projectCard: {
+    marginBottom: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primary + '20',
+  },
+  projectHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  projectLabel: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontSize: 11,
+  },
   projectTitle: {
     ...Typography.bodyBold,
     color: Colors.text,
+    marginBottom: Spacing.sm,
+  },
+  projectDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: Spacing.xs,
+    gap: Spacing.xs,
+  },
+  projectDetailIcon: {
+    marginTop: 2,
+  },
+  projectDetailLabel: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    fontWeight: '600',
+    width: 80,
+  },
+  projectDetailValue: {
+    ...Typography.caption,
+    color: Colors.text,
+    flex: 1,
+    fontWeight: '500',
+  },
+  projectTapHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.primary + '20',
+  },
+  projectTapHintText: {
+    ...Typography.small,
+    color: Colors.primary,
   },
   tableHeader: {
     flexDirection: 'row',

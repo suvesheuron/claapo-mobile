@@ -43,7 +43,7 @@ const MONTH_NAMES = [
 const STATUS_COLORS: Record<ProjectStatus, { bg: string; text: string }> = {
   draft: { bg: Colors.borderLight, text: Colors.textSecondary },
   open: { bg: Colors.infoLight, text: Colors.primary },
-  active: { bg: Colors.primaryLight, text: Colors.primary },
+  active: { bg: Colors.warningLight, text: Colors.warning },
   completed: { bg: Colors.successLight, text: Colors.success },
   cancelled: { bg: Colors.errorLight, text: Colors.error },
 };
@@ -51,7 +51,7 @@ const STATUS_COLORS: Record<ProjectStatus, { bg: string; text: string }> = {
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   draft: 'Draft',
   open: 'Open',
-  active: 'Active',
+  active: 'Ongoing',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
@@ -98,9 +98,22 @@ function formatDateRange(start: string, end: string): string {
 
 function buildProjectMapForMonth(year: number, month: number, projects: Project[]) {
   // dateStr (YYYY-MM-DD) -> project
-  // If multiple projects overlap a day, the last one in `projects` wins.
+  // Use shootDates first, fall back to project date range only if shootDates is empty.
   const map: Record<string, Project> = {};
   for (const p of projects) {
+    // Prefer shootDates if available
+    if (p.shootDates?.length) {
+      for (const dateStr of p.shootDates) {
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month) {
+          const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          map[key] = p;
+        }
+      }
+      continue;
+    }
+
+    // Fall back to date range expansion only if shootDates is empty
     const start = new Date(p.startDate);
     const end = new Date(p.endDate);
     if (isNaN(start.getTime()) || isNaN(end.getTime())) continue;

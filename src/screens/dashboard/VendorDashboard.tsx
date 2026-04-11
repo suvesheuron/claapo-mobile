@@ -20,6 +20,25 @@ import { getIncomingBookings } from '../../api/endpoints/bookings';
 import { getMyEquipment } from '../../api/endpoints/equipment';
 import type { BookingRequest, VendorEquipment } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
+import DateDetailModal from '../../components/DateDetailModal';
+
+// Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
+function normalizeDateOnly(input: string): string {
+  const direct = /^(\d{4}-\d{2}-\d{2})/.exec(input);
+  if (direct?.[1]) return direct[1];
+  const d = new Date(input);
+  if (Number.isNaN(d.getTime())) return input;
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Extract unique date keys from booking's shootDates
+function getBookingDateKeys(booking: { shootDates?: string[] | null }): string[] {
+  if (!booking.shootDates?.length) return [];
+  return [...new Set(booking.shootDates.map((d) => normalizeDateOnly(d)).filter(Boolean))];
+}
 
 export default function VendorDashboard() {
   const insets = useSafeAreaInsets();
@@ -30,6 +49,12 @@ export default function VendorDashboard() {
   const [equipment, setEquipment] = useState<VendorEquipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
+
+  // Date detail modal state
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<any>(undefined);
+  const [selectedBooking, setSelectedBooking] = useState<any>(undefined);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -110,6 +135,107 @@ export default function VendorDashboard() {
     }
   }, [fetchData]);
 
+  // Date detail modal handler
+  const handleDatePress = useCallback(async (dateStr: string) => {
+    setSelectedDate(dateStr);
+    setModalVisible(true);
+
+    // Find booking for the selected date using shootDates (not project date range)
+    const bookingForDate = bookings.find((b) => {
+      const dateKeys = getBookingDateKeys(b);
+      return dateKeys.includes(dateStr);
+    });
+
+    // Convert BookingRequest to BookingWithDetails format
+    if (bookingForDate) {
+      const bookingDetails = {
+        id: bookingForDate.id,
+        projectTitle: bookingForDate.project?.title || 'Unknown Project',
+        projectId: bookingForDate.project?.id || '',
+        companyUserId: bookingForDate.requester?.id || '',
+        companyName: bookingForDate.requester?.companyProfile?.companyName || bookingForDate.requester?.email || 'Unknown Company',
+        targetUserId: bookingForDate.targetUserId || '',
+        targetDisplayName: '',
+        roleName: bookingForDate.projectRole?.roleName || null,
+        rateOffered: bookingForDate.rateOffered || null,
+        status: bookingForDate.status,
+        shootDates: bookingForDate.shootDates || [],
+        shootLocations: bookingForDate.shootLocations || [],
+        message: bookingForDate.message || null,
+        invoiceId: null,
+        invoiceStatus: null,
+        conversationId: null,
+      };
+      setSelectedBooking(bookingDetails);
+    } else {
+      setSelectedBooking(undefined);
+    }
+
+    setSelectedSlot(undefined);
+  }, [bookings]);
+
+  const handleBlock = async (reason: string) => {
+    if (!selectedDate) return;
+    try {
+      const { updateAvailabilityBulk } = await import('../../api/endpoints/availability');
+      await updateAvailabilityBulk({
+        slots: [{ date: selectedDate, status: 'blocked', notes: reason }],
+      });
+      setModalVisible(false);
+    } catch (err: any) {
+      console.error('Failed to block date:', err);
+    }
+  };
+
+  const handleUnblock = async () => {
+    if (!selectedDate) return;
+    try {
+      const { updateAvailabilityBulk } = await import('../../api/endpoints/availability');
+      await updateAvailabilityBulk({
+        slots: [{ date: selectedDate, status: 'available' }],
+      });
+      setModalVisible(false);
+    } catch (err: any) {
+      console.error('Failed to unblock date:', err);
+    }
+  };
+
+  const handleRequestCancel = (booking: any) => {
+    navigation.navigate('Bookings', { screen: 'BookingDetail', params: { bookingId: booking.id, requestCancel: true } });
+  };
+
+  const handleOpenChat = (userId: string, userName: string) => {
+    navigation.navigate('Chat', { screen: 'ChatScreen', params: { userId, userName } });
+  };
+
+  const handleViewInvoice = (invoiceId: string) => {
+    navigation.navigate('Invoices', { screen: 'InvoiceDetail', params: { invoiceId } });
+  };
+
+  const handleCreateInvoice = (booking: any) => {
+    navigation.navigate('Invoices', {
+      screen: 'CreateInvoice',
+      params: {
+        projectId: booking.projectId,
+        recipientUserId: booking.companyUserId,
+        booking: {
+          projectId: booking.projectId,
+          projectTitle: booking.projectTitle,
+          roleName: booking.roleName,
+          rateOffered: booking.rateOffered,
+        },
+      },
+    });
+  };
+
+  const handleViewInvoicesForDate = (date: string) => {
+    navigation.navigate('Invoices', {
+      screen: 'InvoicesList',
+      params: { issuedOn: date },
+    });
+    setModalVisible(false);
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'accepted': return Colors.statusAccepted;
@@ -166,9 +292,9 @@ export default function VendorDashboard() {
       {/* Calendar Widget (kept prominently visible) */}
       <View style={styles.calendarSection}>
         <Text style={styles.sectionTitle}>Calendar</Text>
-        <CalendarWidget 
+        <CalendarWidget
           onPressViewSchedule={() => navigation.navigate('Availability')}
-          onDatePress={(dateStr) => navigation.navigate('Availability', { selectedDate: dateStr })}
+          onDatePress={handleDatePress}
         />
       </View>
 
@@ -303,6 +429,23 @@ export default function VendorDashboard() {
       </View>
 
       <View style={{ height: 90 }} />
+
+      {/* Date Detail Modal */}
+      <DateDetailModal
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        selectedDate={selectedDate}
+        slot={selectedSlot}
+        booking={selectedBooking}
+        isCompany={false}
+        onBlock={handleBlock}
+        onUnblock={handleUnblock}
+        onRequestCancel={handleRequestCancel}
+        onOpenChat={handleOpenChat}
+        onViewInvoice={handleViewInvoice}
+        onCreateInvoice={handleCreateInvoice}
+        onViewInvoicesForDate={handleViewInvoicesForDate}
+      />
     </ScrollView>
   );
 }

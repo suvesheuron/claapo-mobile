@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Colors } from '../../theme/colors';
+import { Typography } from '../../theme/typography';
 import { Spacing } from '../../theme/spacing';
 import { Shadows } from '../../theme/shadows';
 import { formatPaise } from '../../utils/currency';
@@ -93,6 +94,13 @@ export default function CompanyDashboard() {
   const [personChatMessages, setPersonChatMessages] = useState<PersonChatMessage[]>([]);
   const [personChatLoading, setPersonChatLoading] = useState(false);
   const [personChatError, setPersonChatError] = useState<string | null>(null);
+  
+  // Lazy loading state for projects
+  const [loadedProjectIds, setLoadedProjectIds] = useState<Set<string>>(new Set());
+  const [loadingProjectIds, setLoadingProjectIds] = useState<Set<string>>(new Set());
+  const [hasMoreProjects, setHasMoreProjects] = useState(false);
+  const [visibleProjectCount, setVisibleProjectCount] = useState(5); // Load 5 projects at a time
+  const BATCH_SIZE = 5;
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -219,47 +227,111 @@ export default function CompanyDashboard() {
     });
   }, [projects, panelDate]);
 
-  // Fetch chat messages for all projects on the selected date
+  // Fetch chat messages for projects on the selected date - LAZY LOADING
+  const fetchProjectChatsBatch = useCallback(async (projectIds: string[], dateIso: string) => {
+    const results: Record<string, DayChatMessage[]> = {};
+    
+    await Promise.all(
+      projectIds.map(async (projectId) => {
+        try {
+          const res = await getProjectDayMessages(projectId, dateIso);
+          const items: DayChatMessage[] = (res.items ?? []).map((m) => ({
+            id: m.id,
+            content: m.content,
+            createdAt: m.createdAt,
+            senderId: m.senderId,
+            senderLabel: m.senderLabel ?? '—',
+            conversationId: m.conversationId,
+            otherParticipantId: m.otherParticipantId,
+            otherParticipantName: m.otherParticipantName,
+          }));
+          if (items.length > 0) {
+            results[projectId] = items;
+          }
+        } catch {
+          // Skip projects that fail to load
+        }
+      }),
+    );
+    
+    return results;
+  }, []);
+
   const fetchAllProjectDayChats = useCallback(async (dateIso: string) => {
-    if (!projects.length) return; // Use ALL projects, not just projectsForSelectedDate
+    if (!projects.length) return;
+    
     setChatsLoading(true);
     setChatsError(null);
     setAllProjectChats({});
     setExpandedChatProject(null);
     setExpandedChatPerson(null);
     setPersonChatMessages([]);
-
-    const results: Record<string, DayChatMessage[]> = {};
+    setLoadedProjectIds(new Set());
+    setLoadingProjectIds(new Set());
+    
     try {
-      await Promise.all(
-        projects.map(async (project) => {
-          try {
-            const res = await getProjectDayMessages(project.id, dateIso);
-            const items: DayChatMessage[] = (res.items ?? []).map((m) => ({
-              id: m.id,
-              content: m.content,
-              createdAt: m.createdAt,
-              senderId: m.senderId,
-              senderLabel: m.senderLabel ?? '—',
-              conversationId: m.conversationId,
-              otherParticipantId: m.otherParticipantId,
-              otherParticipantName: m.otherParticipantName,
-            }));
-            if (items.length > 0) {
-              results[project.id] = items;
-            }
-          } catch {
-            // Skip projects that fail to load
-          }
-        }),
-      );
-      setAllProjectChats(results);
+      // Load first batch of projects
+      const firstBatch = projects.slice(0, BATCH_SIZE);
+      const firstBatchIds = firstBatch.map(p => p.id);
+      
+      setLoadingProjectIds(new Set(firstBatchIds));
+      const firstResults = await fetchProjectChatsBatch(firstBatchIds, dateIso);
+      
+      setAllProjectChats(firstResults);
+      setLoadedProjectIds(new Set(firstBatchIds));
+      setLoadingProjectIds(new Set());
+      
+      // Check if there are more projects to load
+      setHasMoreProjects(projects.length > BATCH_SIZE);
+      setVisibleProjectCount(BATCH_SIZE);
+      
+      // Load remaining batches in background if needed
+      if (projects.length > BATCH_SIZE) {
+        const remainingProjects = projects.slice(BATCH_SIZE);
+        const remainingIds = remainingProjects.map(p => p.id);
+        
+        // Load next batch after a short delay
+        setTimeout(async () => {
+          setLoadingProjectIds(new Set(remainingIds.slice(0, BATCH_SIZE)));
+          const nextResults = await fetchProjectChatsBatch(remainingIds.slice(0, BATCH_SIZE), dateIso);
+          
+          setAllProjectChats(prev => ({ ...prev, ...nextResults }));
+          setLoadedProjectIds(prev => new Set([...Array.from(prev), ...remainingIds.slice(0, BATCH_SIZE)]));
+          setLoadingProjectIds(new Set());
+          setVisibleProjectCount(Math.min(remainingIds.length + BATCH_SIZE, projects.length));
+        }, 500);
+      }
     } catch (err: any) {
       setChatsError(err?.message ?? 'Could not load project chats for this date.');
     } finally {
       setChatsLoading(false);
     }
-  }, [projects]);
+  }, [projects, fetchProjectChatsBatch]);
+
+  // Load more projects on demand
+  const loadMoreProjects = useCallback(async () => {
+    if (!projects.length || !panelDate?.dateIso) return;
+    
+    const startIdx = visibleProjectCount;
+    const endIdx = Math.min(startIdx + BATCH_SIZE, projects.length);
+    const nextBatch = projects.slice(startIdx, endIdx);
+    const nextBatchIds = nextBatch.map(p => p.id);
+    
+    setLoadingProjectIds(new Set(nextBatchIds));
+    
+    try {
+      const results = await fetchProjectChatsBatch(nextBatchIds, panelDate.dateIso);
+      
+      setAllProjectChats(prev => ({ ...prev, ...results }));
+      setLoadedProjectIds(prev => new Set([...Array.from(prev), ...nextBatchIds]));
+      setVisibleProjectCount(endIdx);
+      setHasMoreProjects(endIdx < projects.length);
+    } catch (err: any) {
+      setChatsError(err?.message ?? 'Could not load more project chats.');
+    } finally {
+      setLoadingProjectIds(new Set());
+    }
+  }, [projects, panelDate?.dateIso, visibleProjectCount, fetchProjectChatsBatch]);
 
   const handleDatePress = useCallback((dateStr: string) => {
     const date = new Date(dateStr);
@@ -602,8 +674,15 @@ export default function CompanyDashboard() {
                   <Text style={styles.sectionHeaderLabel}>Projects</Text>
                 </View>
 
-                {/* Show projects that have chats on this date, not just projects scheduled on this date */}
-                {Object.keys(allProjectChats).length === 0 ? (
+                {/* Loading state - show skeleton loaders */}
+                {chatsLoading && Object.keys(allProjectChats).length === 0 ? (
+                  <View style={styles.loadingModalCard}>
+                    <ActivityIndicator size="large" color={Colors.primary} />
+                    <Text style={styles.loadingModalText}>Loading project chats...</Text>
+                    <Text style={styles.loadingModalSubtext}>Fetching messages for {projects.length} projects</Text>
+                  </View>
+                ) : Object.keys(allProjectChats).length === 0 && !hasMoreProjects && !chatsLoading ? (
+                  /* Empty state - only show after loading completes and no chats found */
                   <View style={styles.emptyModalCard}>
                     <View style={styles.emptyModalIconContainer}>
                       <Ionicons name="folder-outline" size={28} color={Colors.primary} />
@@ -623,9 +702,12 @@ export default function CompanyDashboard() {
                     </TouchableOpacity>
                   </View>
                 ) : (
-                  projects
-                    .filter((p) => allProjectChats[p.id] && allProjectChats[p.id].length > 0)
-                    .map((project) => {
+                  /* Projects with chats */
+                  <>
+                    {projects
+                      .filter((p) => allProjectChats[p.id] && allProjectChats[p.id].length > 0)
+                      .slice(0, visibleProjectCount)
+                      .map((project) => {
                     const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
                     const isExpanded = expandedChatProject === project.id;
                     const projectMsgs = allProjectChats[project.id] ?? [];
@@ -892,7 +974,44 @@ export default function CompanyDashboard() {
                         )}
                       </View>
                     );
-                  })
+                  })}
+                  
+                  {/* Load More Button */}
+                  {hasMoreProjects && (
+                    <TouchableOpacity
+                      style={styles.loadMoreButton}
+                      onPress={loadMoreProjects}
+                      activeOpacity={0.7}
+                    >
+                      {loadingProjectIds.size > 0 ? (
+                        <React.Fragment>
+                          <ActivityIndicator size="small" color={Colors.primary} />
+                          <Text style={styles.loadMoreButtonText}>Loading more...</Text>
+                        </React.Fragment>
+                      ) : (
+                        <React.Fragment>
+                          <Ionicons name="arrow-down-circle-outline" size={20} color={Colors.primary} />
+                          <Text style={styles.loadMoreButtonText}>Load more projects</Text>
+                        </React.Fragment>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                  
+                  {/* Skeleton loaders for loading projects */}
+                  {loadingProjectIds.size > 0 && (
+                    <View style={styles.skeletonContainer}>
+                      {[...Array(2)].map((_, i) => (
+                        <View key={i} style={styles.skeletonCard}>
+                          <View style={styles.skeletonAccent} />
+                          <View style={styles.skeletonInner}>
+                            <View style={[styles.skeletonLine, { width: '60%', height: 16 }]} />
+                            <View style={[styles.skeletonLine, { width: '40%', height: 12, marginTop: 8 }]} />
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
                 )}
               </View>
 
@@ -1252,6 +1371,64 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     alignItems: 'center',
     ...Shadows.sm,
+  },
+  loadingModalCard: {
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xxl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+    marginTop: Spacing.md,
+  },
+  loadingModalText: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    marginTop: Spacing.md,
+  },
+  loadingModalSubtext: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  loadMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  loadMoreButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+  },
+  skeletonContainer: {
+    marginTop: Spacing.md,
+    gap: Spacing.md,
+  },
+  skeletonCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    borderWidth: 1,
+    borderColor: Colors.border + 'cc',
+    overflow: 'hidden',
+    flexDirection: 'row',
+  },
+  skeletonAccent: {
+    width: 4,
+    backgroundColor: Colors.borderLight,
+  },
+  skeletonInner: {
+    flex: 1,
+    padding: Spacing.lg,
+  },
+  skeletonLine: {
+    backgroundColor: Colors.borderLight,
+    borderRadius: 4,
   },
   fab: {
     position: 'absolute',

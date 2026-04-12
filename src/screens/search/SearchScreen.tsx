@@ -240,246 +240,9 @@ export default function SearchScreen({ navigation }: any) {
     setPage(1);
   };
 
-  const getName = (user: User): string => {
-    return (
-      user.individualProfile?.displayName ??
-      user.companyProfile?.companyName ??
-      user.vendorProfile?.companyName ??
-      user.email
-    );
-  };
-
-  const getAvatar = (user: User): string | undefined => {
-    return (
-      user.individualProfile?.avatarKey ??
-      user.companyProfile?.logoKey ??
-      user.vendorProfile?.logoKey ??
-      undefined
-    );
-  };
-
-  const getCity = (user: User): string | null => {
-    return (
-      user.individualProfile?.locationCity ??
-      user.companyProfile?.locationCity ??
-      user.vendorProfile?.locationCity ??
-      null
-    );
-  };
-
-  // ── Booking handlers ──────────────────────────────────────────────────
-
-  const handleOpenBookingModal = useCallback(async (user: User) => {
-    if (userRole !== 'company') {
-      Alert.alert('Not available', 'Only company accounts can send booking requests.');
-      return;
-    }
-    try {
-      const projects = await getProjects();
-      const activeProjects = projects.filter(
-        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
-      );
-      if (activeProjects.length === 0) {
-        Alert.alert('No projects', 'Please create a project first before booking.');
-        return;
-      }
-      setUserProjects(activeProjects);
-      setBookingTargetUser(user);
-      setBookingModalVisible(true);
-    } catch (err: any) {
-      Alert.alert('Error', err?.message ?? 'Failed to load projects');
-    }
-  }, [userRole]);
-
-  const handleOpenProjectChat = useCallback((user: User) => {
-    const displayName = getName(user);
-    setProjectChatTargetUser({ userId: user.id, displayName, user });
-    setProjectChatModalVisible(true);
-  }, []);
-
-  const handleStartProjectChat = useCallback((projectId: string) => {
-    if (!projectChatTargetUser) return;
-    setProjectChatModalVisible(false);
-    navigation.navigate('ChatScreen', {
-      userId: projectChatTargetUser.userId,
-      displayName: projectChatTargetUser.displayName,
-      role: projectChatTargetUser.user?.role,
-      companyName: projectChatTargetUser.user?.individualProfile?.displayName ?? projectChatTargetUser.user?.vendorProfile?.companyName,
-      projectId,
-    });
-    setProjectChatTargetUser(null);
-  }, [projectChatTargetUser, navigation]);
-
-  const handleBookingSuccess = useCallback(() => {
-    // Refresh search results after booking
-    setBookingModalVisible(false);
-  }, []);
-
-  const renderCrewItem = ({ item }: { item: User }) => {
-    const ind = item.individualProfile;
-    const vend = item.vendorProfile;
-    const isAvailable = ind?.isAvailable ?? true; // Default to true if not specified
-    
-    return (
-      <Card style={styles.resultCard}>
-        {/* Availability status indicator */}
-        <View style={[styles.availabilityIndicator, { backgroundColor: isAvailable ? Colors.success : Colors.textTertiary }]}>
-          <Text style={styles.availabilityText}>
-            {isAvailable ? 'Available' : 'Unavailable'}
-          </Text>
-        </View>
-
-        <View style={styles.resultRow}>
-          <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
-          <View style={styles.resultInfo}>
-            <TouchableOpacity
-              style={styles.resultNameContainer}
-              onPress={() =>
-                navigation.navigate('OtherUserProfile', {
-                  userId: item.id,
-                  vendorLocationCity: vend?.locationCity ?? undefined,
-                  vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
-                })
-              }
-              activeOpacity={0.7}
-            >
-              <Text style={styles.resultName} numberOfLines={1}>
-                {getName(item)}
-              </Text>
-            </TouchableOpacity>
-            {ind?.skills && ind.skills.length > 0 && (
-              <View style={styles.chipsRow}>
-                {ind.skills.slice(0, 3).map((s, i) => (
-                  <View key={i} style={styles.chip}>
-                    <Text style={styles.chipText}>{s}</Text>
-                  </View>
-                ))}
-                {ind.skills.length > 3 && (
-                  <Text style={styles.moreChips}>+{ind.skills.length - 3}</Text>
-                )}
-              </View>
-            )}
-            <View style={styles.resultMeta}>
-              {getCity(item) && (
-                <View style={styles.metaItem}>
-                  <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
-                  <Text style={styles.metaText}>{getCity(item)}</Text>
-                </View>
-              )}
-              {ind?.dailyBudget && (
-                <View style={styles.metaItem}>
-                  <Ionicons name="cash-outline" size={12} color={Colors.textTertiary} />
-                  <Text style={styles.metaText}>
-                    ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-        </View>
-
-        {/* Action buttons */}
-        {userRole === 'company' && (
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => handleOpenBookingModal(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Book Crew</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.chatActionButton]}
-              onPress={() => handleOpenProjectChat(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Chat</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </Card>
-    );
-  };
-
-  const renderVendorItem = ({ item }: { item: User }) => {
-    const vend = item.vendorProfile;
-    return (
-      <Card style={styles.resultCard}>
-        <View style={styles.resultRow}>
-          <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
-          <View style={styles.resultInfo}>
-            <TouchableOpacity
-              style={styles.resultNameContainer}
-              onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.resultName} numberOfLines={1}>
-                {getName(item)}
-              </Text>
-            </TouchableOpacity>
-            {vend?.vendorType && (
-              <View style={styles.chipsRow}>
-                <View style={styles.chip}>
-                  <Text style={styles.chipText}>
-                    {BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY[
-                      vend.vendorType as keyof typeof BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY
-                    ] ?? (vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1))}
-                  </Text>
-                </View>
-              </View>
-            )}
-            <View style={styles.resultMeta}>
-              {getCity(item) && (
-                <View style={styles.metaItem}>
-                  <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
-                  <Text style={styles.metaText}>{getCity(item)}</Text>
-                </View>
-              )}
-            </View>
-            {!!vend?.equipment?.length && (
-              <View style={styles.chipsRow}>
-                {vend.equipment.slice(0, 2).map((eq) => (
-                  <View key={eq.id} style={styles.chip}>
-                    <Text style={styles.chipText}>{eq.name}</Text>
-                  </View>
-                ))}
-                {vend.equipment.length > 2 && (
-                  <Text style={styles.moreChips}>+{vend.equipment.length - 2}</Text>
-                )}
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Action buttons */}
-        {userRole === 'company' && (
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => handleOpenBookingModal(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Book Vendor</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.chatActionButton]}
-              onPress={() => handleOpenProjectChat(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Chat</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </Card>
-    );
-  };
-
-  return (
-    <SafeAreaView style={styles.container}>
+  // Render the header component (tabs + filters) for the FlatList
+  const renderListHeader = () => (
+    <>
       {/* Segment Tabs */}
       <View style={styles.segmentBar}>
         <TouchableOpacity
@@ -726,7 +489,7 @@ export default function SearchScreen({ navigation }: any) {
                     color={Colors.textTertiary}
                   />
                 </TouchableOpacity>
-                
+
                 {showVendorTypePicker && (
                   <Modal
                     transparent
@@ -874,7 +637,7 @@ export default function SearchScreen({ navigation }: any) {
             </View>
           </>
         )}
-        
+
         {/* Action buttons row */}
         <View style={styles.filterRow}>
           <View style={styles.filterHalf}>
@@ -911,60 +674,303 @@ export default function SearchScreen({ navigation }: any) {
           )}
         </View>
       )}
+    </>
+  );
 
-      {/* Results */}
-      {loading && results.length === 0 ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+  const getName = (user: User): string => {
+    return (
+      user.individualProfile?.displayName ??
+      user.companyProfile?.companyName ??
+      user.vendorProfile?.companyName ??
+      user.email
+    );
+  };
+
+  const getAvatar = (user: User): string | undefined => {
+    return (
+      user.individualProfile?.avatarKey ??
+      user.companyProfile?.logoKey ??
+      user.vendorProfile?.logoKey ??
+      undefined
+    );
+  };
+
+  const getCity = (user: User): string | null => {
+    return (
+      user.individualProfile?.locationCity ??
+      user.companyProfile?.locationCity ??
+      user.vendorProfile?.locationCity ??
+      null
+    );
+  };
+
+  // ── Booking handlers ──────────────────────────────────────────────────
+
+  const handleOpenBookingModal = useCallback(async (user: User) => {
+    if (userRole !== 'company') {
+      Alert.alert('Not available', 'Only company accounts can send booking requests.');
+      return;
+    }
+    try {
+      const projects = await getProjects();
+      const activeProjects = projects.filter(
+        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+      );
+      if (activeProjects.length === 0) {
+        Alert.alert('No projects', 'Please create a project first before booking.');
+        return;
+      }
+      setUserProjects(activeProjects);
+      setBookingTargetUser(user);
+      setBookingModalVisible(true);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to load projects');
+    }
+  }, [userRole]);
+
+  const handleOpenProjectChat = useCallback((user: User) => {
+    const displayName = getName(user);
+    setProjectChatTargetUser({ userId: user.id, displayName, user });
+    setProjectChatModalVisible(true);
+  }, []);
+
+  const handleStartProjectChat = useCallback((projectId: string) => {
+    if (!projectChatTargetUser) return;
+    setProjectChatModalVisible(false);
+    navigation.navigate('ChatScreen', {
+      userId: projectChatTargetUser.userId,
+      displayName: projectChatTargetUser.displayName,
+      role: projectChatTargetUser.user?.role,
+      companyName: projectChatTargetUser.user?.individualProfile?.displayName ?? projectChatTargetUser.user?.vendorProfile?.companyName,
+      projectId,
+    });
+    setProjectChatTargetUser(null);
+  }, [projectChatTargetUser, navigation]);
+
+  const handleBookingSuccess = useCallback(() => {
+    // Refresh search results after booking
+    setBookingModalVisible(false);
+  }, []);
+
+  const renderCrewItem = ({ item }: { item: User }) => {
+    const ind = item.individualProfile;
+    const vend = item.vendorProfile;
+    const isAvailable = ind?.isAvailable ?? true; // Default to true if not specified
+    
+    return (
+      <Card style={styles.resultCard}>
+        {/* Availability status indicator */}
+        <View style={[styles.availabilityIndicator, { backgroundColor: isAvailable ? Colors.success : Colors.textTertiary }]}>
+          <Text style={styles.availabilityText}>
+            {isAvailable ? 'Available' : 'Unavailable'}
+          </Text>
         </View>
-      ) : searched && results.length === 0 ? (
-        <EmptyState
-          icon="search-outline"
-          title="No results found"
-          subtitle="Try adjusting your search filters"
-        />
-      ) : (
-        <FlatList
-          data={results}
-          keyExtractor={(item) => item.id}
-          renderItem={activeTab === 'crew' ? renderCrewItem : renderVendorItem}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!showVendorTypePicker && !showSkillPicker}
-          keyboardShouldPersistTaps="handled"
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.3}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              tintColor={Colors.primary}
-            />
-          }
-          ListFooterComponent={() => {
-            if (loading && results.length > 0) {
-              return (
-                <View style={styles.loadMoreContainer}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
-                  <Text style={styles.loadMoreText}>Loading more...</Text>
+
+        <View style={styles.resultRow}>
+          <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
+          <View style={styles.resultInfo}>
+            <TouchableOpacity
+              style={styles.resultNameContainer}
+              onPress={() =>
+                navigation.navigate('OtherUserProfile', {
+                  userId: item.id,
+                  vendorLocationCity: vend?.locationCity ?? undefined,
+                  vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
+                })
+              }
+              activeOpacity={0.7}
+            >
+              <Text style={styles.resultName} numberOfLines={1}>
+                {getName(item)}
+              </Text>
+            </TouchableOpacity>
+            {ind?.skills && ind.skills.length > 0 && (
+              <View style={styles.chipsRow}>
+                {ind.skills.slice(0, 3).map((s, i) => (
+                  <View key={i} style={styles.chip}>
+                    <Text style={styles.chipText}>{s}</Text>
+                  </View>
+                ))}
+                {ind.skills.length > 3 && (
+                  <Text style={styles.moreChips}>+{ind.skills.length - 3}</Text>
+                )}
+              </View>
+            )}
+            <View style={styles.resultMeta}>
+              {getCity(item) && (
+                <View style={styles.metaItem}>
+                  <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
+                  <Text style={styles.metaText}>{getCity(item)}</Text>
                 </View>
-              );
-            }
-            if (hasMore && results.length > 0) {
-              return (
-                <TouchableOpacity
-                  style={styles.loadMoreButton}
-                  onPress={handleLoadMore}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.loadMoreButtonText}>Load More</Text>
-                </TouchableOpacity>
-              );
-            }
-            return null;
-          }}
-        />
-      )}
+              )}
+              {ind?.dailyBudget && (
+                <View style={styles.metaItem}>
+                  <Ionicons name="cash-outline" size={12} color={Colors.textTertiary} />
+                  <Text style={styles.metaText}>
+                    ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* Action buttons */}
+        {userRole === 'company' && (
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => handleOpenBookingModal(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Book Crew</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.chatActionButton]}
+              onPress={() => handleOpenProjectChat(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Chat</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </Card>
+    );
+  };
+
+  const renderVendorItem = ({ item }: { item: User }) => {
+    const vend = item.vendorProfile;
+    return (
+      <Card style={styles.resultCard}>
+        <View style={styles.resultRow}>
+          <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
+          <View style={styles.resultInfo}>
+            <TouchableOpacity
+              style={styles.resultNameContainer}
+              onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.resultName} numberOfLines={1}>
+                {getName(item)}
+              </Text>
+            </TouchableOpacity>
+            {vend?.vendorType && (
+              <View style={styles.chipsRow}>
+                <View style={styles.chip}>
+                  <Text style={styles.chipText}>
+                    {BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY[
+                      vend.vendorType as keyof typeof BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY
+                    ] ?? (vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1))}
+                  </Text>
+                </View>
+              </View>
+            )}
+            <View style={styles.resultMeta}>
+              {getCity(item) && (
+                <View style={styles.metaItem}>
+                  <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
+                  <Text style={styles.metaText}>{getCity(item)}</Text>
+                </View>
+              )}
+            </View>
+            {!!vend?.equipment?.length && (
+              <View style={styles.chipsRow}>
+                {vend.equipment.slice(0, 2).map((eq) => (
+                  <View key={eq.id} style={styles.chip}>
+                    <Text style={styles.chipText}>{eq.name}</Text>
+                  </View>
+                ))}
+                {vend.equipment.length > 2 && (
+                  <Text style={styles.moreChips}>+{vend.equipment.length - 2}</Text>
+                )}
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Action buttons */}
+        {userRole === 'company' && (
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => handleOpenBookingModal(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Book Vendor</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.chatActionButton]}
+              onPress={() => handleOpenProjectChat(item)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
+              <Text style={styles.actionButtonText}>Chat</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </Card>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Results */}
+      <FlatList
+        data={results}
+        keyExtractor={(item) => item.id}
+        renderItem={activeTab === 'crew' ? renderCrewItem : renderVendorItem}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!showVendorTypePicker && !showSkillPicker}
+        keyboardShouldPersistTaps="handled"
+        onEndReached={handleLoadMore}
+        onEndReachedThreshold={0.3}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={Colors.primary}
+          />
+        }
+        ListHeaderComponent={renderListHeader}
+        ListHeaderComponentStyle={styles.listHeader}
+        ListEmptyComponent={
+          searched && results.length === 0 && !loading ? (
+            <View style={styles.emptyStateContainer}>
+              <EmptyState
+                icon="search-outline"
+                title="No results found"
+                subtitle="Try adjusting your search filters"
+              />
+            </View>
+          ) : null
+        }
+        ListFooterComponent={() => {
+          if (loading && results.length > 0) {
+            return (
+              <View style={styles.loadMoreContainer}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={styles.loadMoreText}>Loading more...</Text>
+              </View>
+            );
+          }
+          if (hasMore && results.length > 0) {
+            return (
+              <TouchableOpacity
+                style={styles.loadMoreButton}
+                onPress={handleLoadMore}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.loadMoreButtonText}>Load More</Text>
+              </TouchableOpacity>
+            );
+          }
+          return null;
+        }}
+      />
 
       {/* Booking Request Modal */}
       {bookingTargetUser && (
@@ -1033,6 +1039,13 @@ const styles = StyleSheet.create({
   },
   filterGap: {
     width: Spacing.sm,
+  },
+  listHeader: {
+    // No additional styles needed - header scrolls with content
+  },
+  emptyStateContainer: {
+    padding: Spacing.screenPadding,
+    paddingTop: Spacing.xxl,
   },
   list: {
     padding: Spacing.screenPadding,

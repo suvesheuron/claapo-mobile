@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -28,34 +28,134 @@ import type { AuthStackParamList } from '../../types/navigation';
 
 type NavProp = NativeStackNavigationProp<AuthStackParamList, 'IndividualRegistration'>;
 
+// Validation helpers
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NAME_RE = /^[A-Za-z\s]+$/;
+const PHONE_RE = /^[6-9]\d{9}$/;
+
+function validateFullName(v: string): string | undefined {
+  if (!v.trim()) return 'Full name is required.';
+  if (v.trim().length < 2) return 'Minimum 2 characters.';
+  if (!NAME_RE.test(v.trim())) return 'Only letters and spaces allowed.';
+  return undefined;
+}
+
+function validatePhone(v: string): string | undefined {
+  const digits = v.replace(/\D/g, '');
+  if (!digits) return 'Phone number is required.';
+  if (!PHONE_RE.test(digits)) return 'Enter a valid 10-digit Indian mobile number.';
+  return undefined;
+}
+
+function validateEmail(v: string): string | undefined {
+  if (!v.trim()) return 'Email is required.';
+  if (!EMAIL_RE.test(v.trim())) return 'Enter a valid email address.';
+  return undefined;
+}
+
+function validatePrimaryRole(v: string): string | undefined {
+  if (!v) return 'Please select a role.';
+  return undefined;
+}
+
+function validatePassword(v: string): string | undefined {
+  if (!v) return 'Password is required.';
+  if (v.length < 8) return 'Minimum 8 characters.';
+  if (!/[A-Z]/.test(v)) return 'Must contain at least 1 uppercase letter.';
+  if (!/[a-z]/.test(v)) return 'Must contain at least 1 lowercase letter.';
+  if (!/[0-9]/.test(v)) return 'Must contain at least 1 number.';
+  return undefined;
+}
+
+function getPasswordStrength(v: string): { label: string; color: string; width: string } {
+  if (!v) return { label: '', color: '', width: '0%' };
+  let score = 0;
+  if (v.length >= 8) score++;
+  if (/[A-Z]/.test(v)) score++;
+  if (/[a-z]/.test(v)) score++;
+  if (/[0-9]/.test(v)) score++;
+  if (/[^A-Za-z0-9]/.test(v)) score++;
+  if (score <= 2) return { label: 'Weak', color: '#ef4444', width: '33%' };
+  if (score <= 3) return { label: 'Medium', color: '#f59e0b', width: '66%' };
+  return { label: 'Strong', color: '#22c55e', width: '100%' };
+}
+
 export default function IndividualRegistrationScreen() {
   const navigation = useNavigation<NavProp>();
   const toast = useToast();
 
-  const [email, setEmail] = useState('');
+  // Form state
+  const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [genre, setGenre] = useState('');
+  const [email, setEmail] = useState('');
+  const [primaryRole, setPrimaryRole] = useState('');
+  const [showRolePicker, setShowRolePicker] = useState(false);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [showGenrePicker, setShowGenrePicker] = useState(false);
-  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [showSkillsPicker, setShowSkillsPicker] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  const pwStrength = useMemo(() => getPasswordStrength(password), [password]);
+
+  // Field-level blur handler
+  const handleBlur = useCallback(
+    (field: string) => {
+      setTouched((prev) => ({ ...prev, [field]: true }));
+      let err: string | undefined;
+      switch (field) {
+        case 'fullName': err = validateFullName(fullName); break;
+        case 'phone': err = validatePhone(phone); break;
+        case 'email': err = validateEmail(email); break;
+        case 'primaryRole': err = validatePrimaryRole(primaryRole); break;
+        case 'password': err = validatePassword(password); break;
+        case 'confirmPassword':
+          if (password !== confirmPassword) err = 'Passwords do not match.';
+          break;
+      }
+      setErrors((prev) => ({ ...prev, [field]: err || '' }));
+    },
+    [fullName, phone, email, primaryRole, password, confirmPassword],
+  );
 
   function validate(): boolean {
     const e: Record<string, string> = {};
-    if (!email.trim()) e.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(email.trim())) e.email = 'Enter a valid email';
-    if (!phone.trim()) e.phone = 'Phone number is required';
-    else if (!/^\d{10}$/.test(phone.trim())) e.phone = 'Enter a valid 10-digit phone number';
-    if (!password) e.password = 'Password is required';
-    else if (password.length < 8) e.password = 'Password must be at least 8 characters';
+    
+    const fullNameErr = validateFullName(fullName);
+    if (fullNameErr) e.fullName = fullNameErr;
+    
+    const phoneErr = validatePhone(phone);
+    if (phoneErr) e.phone = phoneErr;
+    
+    const emailErr = validateEmail(email);
+    if (emailErr) e.email = emailErr;
+    
+    const roleErr = validatePrimaryRole(primaryRole);
+    if (roleErr) e.primaryRole = roleErr;
+    
+    const passwordErr = validatePassword(password);
+    if (passwordErr) e.password = passwordErr;
+    
     if (!confirmPassword) e.confirmPassword = 'Please confirm your password';
     else if (password !== confirmPassword) e.confirmPassword = 'Passwords do not match';
-    if (!genre.trim()) e.genre = 'Select a genre';
-    if (selectedSkills.length === 0) e.skills = 'Select at least one skill';
+    
+    if (!termsAccepted) e.terms = 'You must accept the terms.';
+    
     setErrors(e);
+    setTouched({
+      fullName: true,
+      phone: true,
+      email: true,
+      primaryRole: true,
+      password: true,
+      confirmPassword: true,
+      terms: true,
+    });
     return Object.keys(e).length === 0;
   }
 
@@ -78,8 +178,9 @@ export default function IndividualRegistrationScreen() {
         type: 'registration',
         registrationRole: 'individual',
         profileSetup: {
-          genre: genre || undefined,
-          skills: selectedSkills.length ? selectedSkills : undefined,
+          displayName: fullName.trim() || undefined,
+          skills: primaryRole ? [primaryRole] : undefined,
+          genres: selectedGenres.length ? selectedGenres : undefined,
         },
       });
     } catch (err: any) {
@@ -94,7 +195,7 @@ export default function IndividualRegistrationScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <Header
-        title="Individual Registration"
+        title="Freelancer Registration"
         showBack
         onBack={() => navigation.goBack()}
       />
@@ -107,23 +208,27 @@ export default function IndividualRegistrationScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.heading}>Create Your Account</Text>
+          <Text style={styles.heading}>Join as a freelancer</Text>
           <Text style={styles.subheading}>
-            Join Claapo as a freelancer to find film projects
+            Create your profile and start receiving booking requests.
           </Text>
 
+          {/* Full Name */}
           <Input
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            leftIcon="mail-outline"
-            error={errors.email}
+            label="Full name"
+            value={fullName}
+            onChangeText={setFullName}
+            onBlur={() => handleBlur('fullName')}
+            placeholder="e.g., John Director"
+            autoCapitalize="words"
+            leftIcon="person-outline"
+            error={touched.fullName ? errors.fullName : undefined}
           />
 
-          <Text style={styles.phoneLabel}>Phone Number</Text>
+          {/* Phone Number */}
+          <Text style={styles.phoneLabel}>
+            Phone <Text style={styles.requiredStar}>*</Text>
+          </Text>
           <View style={styles.phoneRow}>
             <View style={styles.prefixContainer}>
               <Text style={styles.prefixText}>+91</Text>
@@ -131,38 +236,96 @@ export default function IndividualRegistrationScreen() {
             <View style={styles.phoneInputWrapper}>
               <Input
                 value={phone}
-                onChangeText={(t) => setPhone(t.replace(/\D/g, ''))}
-                placeholder="9876543210"
+                onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                onBlur={() => handleBlur('phone')}
+                placeholder="98765 43210"
                 keyboardType="phone-pad"
                 maxLength={10}
-                error={errors.phone}
+                error={touched.phone ? errors.phone : undefined}
               />
             </View>
           </View>
 
+          {/* Email Address */}
           <Input
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Min 8 characters"
-            secureTextEntry
-            leftIcon="lock-closed-outline"
-            error={errors.password}
+            label="Email address"
+            value={email}
+            onChangeText={setEmail}
+            onBlur={() => handleBlur('email')}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            leftIcon="mail-outline"
+            error={touched.email ? errors.email : undefined}
           />
 
-          <Input
-            label="Confirm Password"
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Re-enter password"
-            secureTextEntry
-            leftIcon="lock-closed-outline"
-            error={errors.confirmPassword}
-          />
-
-          {/* Genre Picker */}
+          {/* Primary Role Picker */}
           <View style={styles.pickerContainer}>
-            <Text style={styles.pickerLabel}>Genre</Text>
+            <Text style={styles.pickerLabel}>
+              Primary Role <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <TouchableOpacity
+              style={[
+                styles.pickerButton,
+                touched.primaryRole && errors.primaryRole && styles.pickerButtonError,
+              ]}
+              onPress={() => setShowRolePicker(!showRolePicker)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[
+                  styles.pickerText,
+                  !primaryRole && styles.pickerPlaceholder,
+                ]}
+              >
+                {primaryRole || 'Select your primary role'}
+              </Text>
+              <Ionicons
+                name={showRolePicker ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={Colors.textTertiary}
+              />
+            </TouchableOpacity>
+
+            {showRolePicker && (
+              <View style={styles.pickerDropdown}>
+                {INDIVIDUAL_SKILL_ROLES.map((opt) => {
+                  const n = normalizeSkill(opt);
+                  return (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[
+                        styles.pickerOptionBtn,
+                        n === primaryRole && styles.pickerOptionSelected,
+                      ]}
+                      onPress={() => {
+                        setPrimaryRole(n);
+                        setShowRolePicker(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.pickerOption,
+                          n === primaryRole && styles.pickerOptionTextActive,
+                        ]}
+                      >
+                        {getSkillDisplay(n)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {touched.primaryRole && errors.primaryRole ? (
+              <Text style={styles.errorText}>{errors.primaryRole}</Text>
+            ) : null}
+          </View>
+
+          {/* Genres Picker (multi-select) */}
+          <View style={styles.pickerContainer}>
+            <Text style={styles.pickerLabel}>Genres (optional)</Text>
             <TouchableOpacity
               style={styles.pickerButton}
               onPress={() => setShowGenrePicker(!showGenrePicker)}
@@ -171,10 +334,12 @@ export default function IndividualRegistrationScreen() {
               <Text
                 style={[
                   styles.pickerText,
-                  !genre && styles.pickerPlaceholder,
+                  selectedGenres.length === 0 && styles.pickerPlaceholder,
                 ]}
               >
-                {genre || 'Select genre'}
+                {selectedGenres.length
+                  ? `${selectedGenres.length} selected`
+                  : 'Select genres'}
               </Text>
               <Ionicons
                 name={showGenrePicker ? 'chevron-up' : 'chevron-down'}
@@ -185,69 +350,8 @@ export default function IndividualRegistrationScreen() {
 
             {showGenrePicker && (
               <View style={styles.pickerDropdown}>
-                {INDIVIDUAL_GENRES.map((opt) => (
-                  <TouchableOpacity
-                    key={opt}
-                    style={[
-                      styles.pickerOptionBtn,
-                      opt === genre && styles.pickerOptionSelected,
-                    ]}
-                    onPress={() => {
-                      setGenre(opt);
-                      setShowGenrePicker(false);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.pickerOption,
-                        opt === genre && styles.pickerOptionTextActive,
-                      ]}
-                    >
-                      {opt}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {errors.genre ? <Text style={styles.errorText}>{errors.genre}</Text> : null}
-          </View>
-
-          {/* Skills Picker (multi-select) */}
-          <View style={styles.pickerContainer}>
-            <Text style={styles.pickerLabel}>Skills</Text>
-            <TouchableOpacity
-              style={styles.pickerButton}
-              onPress={() => setShowSkillsPicker(!showSkillsPicker)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.pickerText,
-                  selectedSkills.length === 0 && styles.pickerPlaceholder,
-                ]}
-              >
-                {selectedSkills.length
-                  ? `${selectedSkills.length} selected`
-                  : 'Select skills'}
-              </Text>
-              <Ionicons
-                name={showSkillsPicker ? 'chevron-up' : 'chevron-down'}
-                size={20}
-                color={Colors.textTertiary}
-              />
-            </TouchableOpacity>
-
-            {showSkillsPicker && (
-              <ScrollView
-                style={styles.skillsDropdown}
-                nestedScrollEnabled
-                contentContainerStyle={{ paddingBottom: 4 }}
-              >
-                {INDIVIDUAL_SKILL_ROLES.map((opt) => {
-                  const n = normalizeSkill(opt);
-                  const active = selectedSkills.includes(n);
+                {INDIVIDUAL_GENRES.map((opt) => {
+                  const active = selectedGenres.includes(opt);
                   return (
                     <TouchableOpacity
                       key={opt}
@@ -256,45 +360,192 @@ export default function IndividualRegistrationScreen() {
                         active && styles.pickerOptionSelected,
                       ]}
                       onPress={() => {
-                        setSelectedSkills((prev) =>
-                          prev.includes(n)
-                            ? prev.filter((x) => x !== n)
-                            : [...prev, n],
+                        setSelectedGenres((prev) =>
+                          prev.includes(opt)
+                            ? prev.filter((x) => x !== opt)
+                            : [...prev, opt],
                         );
                       }}
                       activeOpacity={0.7}
                     >
-                      <Text
-                        style={[
-                          styles.pickerOption,
-                          active && styles.pickerOptionTextActive,
-                        ]}
-                      >
-                        {getSkillDisplay(n)}
-                      </Text>
+                      <View style={styles.pickerOptionRow}>
+                        <Text
+                          style={[
+                            styles.pickerOption,
+                            active && styles.pickerOptionTextActive,
+                          ]}
+                        >
+                          {opt}
+                        </Text>
+                        {active && (
+                          <Ionicons name="checkmark" size={18} color={Colors.primary} />
+                        )}
+                      </View>
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
             )}
 
-            {selectedSkills.length > 0 ? (
+            {selectedGenres.length > 0 && (
               <View style={styles.skillsChipsRow}>
-                {selectedSkills.slice(0, 10).map((n) => (
-                  <View key={n} style={styles.skillChip}>
-                    <Text style={styles.skillChipText}>{getSkillDisplay(n)}</Text>
+                {selectedGenres.slice(0, 5).map((g) => (
+                  <View key={g} style={styles.skillChip}>
+                    <Text style={styles.skillChipText}>{g}</Text>
                   </View>
                 ))}
-                {selectedSkills.length > 10 ? (
+                {selectedGenres.length > 5 && (
                   <Text style={styles.moreSkillsText}>
-                    +{selectedSkills.length - 10}
+                    +{selectedGenres.length - 5}
                   </Text>
-                ) : null}
+                )}
               </View>
-            ) : null}
-
-            {errors.skills ? <Text style={styles.errorText}>{errors.skills}</Text> : null}
+            )}
           </View>
+
+          {/* Password */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>
+              Password <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <View style={styles.passwordContainer}>
+              <View style={styles.passwordInput}>
+                <Ionicons name="lock-closed-outline" size={20} color={Colors.textTertiary} style={styles.passwordIcon} />
+                <Input
+                  value={password}
+                  onChangeText={setPassword}
+                  onBlur={() => handleBlur('password')}
+                  placeholder="Min 8 characters"
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  error={touched.password ? errors.password : undefined}
+                  containerStyle={styles.passwordInputInner}
+                />
+              </View>
+              <TouchableOpacity
+                style={styles.passwordToggle}
+                onPress={() => setShowPassword(!showPassword)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {/* Password Strength Indicator */}
+            {password.length > 0 && (
+              <View style={styles.passwordStrengthContainer}>
+                <View style={styles.passwordStrengthBar}>
+                  <View
+                    style={[
+                      styles.passwordStrengthFill,
+                      {
+                        width: pwStrength.width as any,
+                        backgroundColor: pwStrength.color,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.passwordStrengthText, { color: pwStrength.color }]}>
+                  {pwStrength.label}
+                </Text>
+              </View>
+            )}
+
+            {/* Password Requirements */}
+            {password.length > 0 && (
+              <View style={styles.passwordRequirements}>
+                <View style={styles.requirementRow}>
+                  <Ionicons
+                    name={password.length >= 8 ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={14}
+                    color={password.length >= 8 ? Colors.success : Colors.textTertiary}
+                  />
+                  <Text style={styles.requirementText}>At least 8 characters</Text>
+                </View>
+                <View style={styles.requirementRow}>
+                  <Ionicons
+                    name={/[A-Z]/.test(password) ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={14}
+                    color={/[A-Z]/.test(password) ? Colors.success : Colors.textTertiary}
+                  />
+                  <Text style={styles.requirementText}>1 uppercase letter</Text>
+                </View>
+                <View style={styles.requirementRow}>
+                  <Ionicons
+                    name={/[a-z]/.test(password) ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={14}
+                    color={/[a-z]/.test(password) ? Colors.success : Colors.textTertiary}
+                  />
+                  <Text style={styles.requirementText}>1 lowercase letter</Text>
+                </View>
+                <View style={styles.requirementRow}>
+                  <Ionicons
+                    name={/[0-9]/.test(password) ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={14}
+                    color={/[0-9]/.test(password) ? Colors.success : Colors.textTertiary}
+                  />
+                  <Text style={styles.requirementText}>1 number</Text>
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* Confirm Password */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>
+              Confirm Password <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <View style={styles.passwordContainer}>
+              <View style={styles.passwordInput}>
+                <Ionicons name="lock-closed-outline" size={20} color={Colors.textTertiary} style={styles.passwordIcon} />
+                <Input
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  onBlur={() => handleBlur('confirmPassword')}
+                  placeholder="Re-enter password"
+                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  error={touched.confirmPassword ? errors.confirmPassword : undefined}
+                  containerStyle={styles.passwordInputInner}
+                />
+              </View>
+              <TouchableOpacity
+                style={styles.passwordToggle}
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Terms & Conditions */}
+          <TouchableOpacity
+            style={styles.termsContainer}
+            onPress={() => setTermsAccepted(!termsAccepted)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.checkbox, termsAccepted && styles.checkboxChecked]}>
+              {termsAccepted && (
+                <Ionicons name="checkmark" size={16} color={Colors.surface} />
+              )}
+            </View>
+            <Text style={styles.termsText}>
+              I agree to the{' '}
+              <Text style={styles.termsLink}>Terms of Service</Text>
+              {' '}and{' '}
+              <Text style={styles.termsLink}>Privacy Policy</Text>
+            </Text>
+          </TouchableOpacity>
+          {errors.terms ? <Text style={styles.errorText}>{errors.terms}</Text> : null}
 
           <Button
             title="Create Account"
@@ -302,6 +553,7 @@ export default function IndividualRegistrationScreen() {
             loading={loading}
             fullWidth
             size="lg"
+            style={styles.submitButton}
           />
 
           <View style={styles.loginRow}>
@@ -469,5 +721,110 @@ const styles = StyleSheet.create({
     ...Typography.captionBold,
     color: Colors.textTertiary,
     alignSelf: 'center',
+  },
+  requiredStar: {
+    color: Colors.error,
+  },
+  inputGroup: {
+    marginTop: Spacing.lg,
+  },
+  inputLabel: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    marginBottom: Spacing.sm,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  passwordInput: {
+    flex: 1,
+  },
+  passwordIcon: {
+    position: 'absolute',
+    left: Spacing.md,
+    top: Spacing.lg + 4,
+    zIndex: 1,
+  },
+  passwordInputInner: {
+    paddingLeft: Spacing.xxxl,
+  },
+  passwordToggle: {
+    padding: Spacing.md,
+    marginLeft: Spacing.xs,
+  },
+  passwordStrengthContainer: {
+    marginTop: Spacing.sm,
+  },
+  passwordStrengthBar: {
+    height: 4,
+    backgroundColor: Colors.borderLight,
+    borderRadius: 2,
+    overflow: 'hidden',
+    marginBottom: Spacing.xs,
+  },
+  passwordStrengthFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
+  passwordStrengthText: {
+    ...Typography.captionBold,
+    fontSize: 11,
+  },
+  passwordRequirements: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  requirementRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  requirementText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontSize: 11,
+  },
+  termsContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  checkboxChecked: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  termsText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    flex: 1,
+    lineHeight: 20,
+  },
+  termsLink: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  pickerOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flex: 1,
+  },
+  pickerButtonError: {
+    borderColor: Colors.error,
+  },
+  submitButton: {
+    marginTop: Spacing.xxl,
   },
 });

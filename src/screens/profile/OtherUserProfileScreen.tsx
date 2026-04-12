@@ -8,13 +8,16 @@ import {
   Linking,
   Alert,
   StyleSheet,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { Colors, Typography, Spacing } from '../../theme';
 import Card from '../../components/ui/Card';
 import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
+import Badge from '../../components/ui/Badge';
 import { getPublicProfile } from '../../api/endpoints/profile';
 import { getProjects } from '../../api/endpoints/projects';
 import { getReviewsForUser } from '../../api/endpoints/reviews';
@@ -22,6 +25,11 @@ import { useAuthStore } from '../../stores/authStore';
 import type { User, Review } from '../../types/models';
 import type { Project } from '../../types/models';
 import BookingRequestModal from '../bookings/BookingRequestModal';
+
+// Format paise to rupees
+const formatPaise = (paise: number): string => {
+  return `₹${(paise / 100).toLocaleString('en-IN')}`;
+};
 
 export default function OtherUserProfileScreen({ route, navigation }: any) {
   const userId = route.params?.userId;
@@ -67,6 +75,16 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
     Linking.openURL(url).catch(() => {
       Alert.alert('Error', 'Could not open link');
     });
+  };
+
+  const copyToClipboard = async (text: string, label: string) => {
+    await Clipboard.setStringAsync(text);
+    Alert.alert('Copied', `${label} copied to clipboard`);
+  };
+
+  const copyProfileLink = async () => {
+    const profileUrl = `https://claapo.app/profile/${userId}`;
+    await copyToClipboard(profileUrl, 'Profile link');
   };
 
   if (loading) {
@@ -122,6 +140,16 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
   const avatarSrc = ind?.avatarKey ?? comp?.logoKey ?? vend?.logoKey ?? undefined;
   const bioText = ind?.bio ?? comp?.bio ?? vend?.bio;
 
+  // Get all social links
+  const socialLinks = [
+    { label: 'Website', url: comp?.website ?? vend?.website, icon: 'globe-outline' as const },
+    { label: 'Instagram', url: ind?.instagramUrl ?? comp?.instagramUrl ?? vend?.instagramUrl, icon: 'logo-instagram' as const },
+    { label: 'YouTube', url: ind?.youtubeUrl ?? comp?.youtubeUrl ?? vend?.youtubeUrl, icon: 'logo-youtube' as const },
+    { label: 'Vimeo', url: ind?.vimeoUrl ?? comp?.vimeoUrl ?? vend?.vimeoUrl, icon: 'logo-vimeo' as const },
+    { label: 'LinkedIn', url: ind?.linkedinUrl ?? comp?.linkedinUrl ?? vend?.linkedinUrl, icon: 'logo-linkedin' as const },
+    { label: 'X (Twitter)', url: ind?.twitterUrl ?? comp?.twitterUrl ?? vend?.twitterUrl, icon: 'logo-twitter' as const },
+  ].filter(link => link.url);
+
   const avgRating =
     reviews.length > 0
       ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
@@ -159,87 +187,173 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.avatarSection}>
+        {/* Hero Section */}
+        <View style={styles.heroSection}>
           <Avatar
             src={avatarSrc}
             name={name}
-            size="lg"
+            size="xl"
             style={styles.avatar}
           />
           <Text style={styles.displayName}>{name}</Text>
-          {bioText && <Text style={styles.bio}>{bioText}</Text>}
+          
+          {/* Role/Type Badge */}
+          {user?.role && (
+            <View style={styles.roleBadge}>
+              <Text style={styles.roleBadgeText}>
+                {user.role === 'individual' ? 'Freelancer' : 
+                 user.role === 'vendor' ? 'Vendor' : 
+                 user.role === 'company' ? 'Company' : user.role}
+              </Text>
+            </View>
+          )}
+          
+          {/* Genres for Individuals */}
+          {ind && ind.genres && ind.genres.length > 0 && (
+            <Text style={styles.genresText}>{ind.genres.join(', ')}</Text>
+          )}
+          
+          {/* Location */}
+          {(ind?.locationCity || ind?.locationState || vend?.locationCity || vend?.locationState || comp?.locationCity || comp?.locationState) && (
+            <View style={styles.locationRow}>
+              <Ionicons name="location-outline" size={16} color={Colors.textSecondary} />
+              <Text style={styles.locationText}>
+                {[ind?.locationCity, ind?.locationState, 
+                  vend?.locationCity, vend?.locationState,
+                  comp?.locationCity, comp?.locationState].filter(Boolean).join(', ')}
+              </Text>
+            </View>
+          )}
+          
+          {/* Daily Budget for Individuals */}
+          {ind?.dailyBudget && (
+            <View style={styles.budgetBadge}>
+              <Ionicons name="cash-outline" size={14} color={Colors.primary} />
+              <Text style={styles.budgetText}>{formatPaise(ind.dailyBudget)}/day</Text>
+            </View>
+          )}
+          
+          {/* Rating */}
           <View style={styles.ratingRow}>
             <Ionicons name="star" size={16} color={Colors.warning} />
             <Text style={styles.ratingText}>
               {reviews.length > 0
-                ? `${avgRating.toFixed(1)} (${reviews.length} reviews)`
-                : 'No ratings yet'}
+                ? `${avgRating.toFixed(1)} (${reviews.length} review${reviews.length === 1 ? '' : 's'})`
+                : 'No reviews yet'}
             </Text>
           </View>
+          
+          {/* Bio/About */}
+          {bioText && (
+            <Text style={styles.bioText} numberOfLines={3}>{bioText}</Text>
+          )}
         </View>
+
+        {/* Skills Section - Individuals */}
+        {ind && ind.skills.length > 0 && (
+          <Card style={styles.section}>
+            <Text style={styles.sectionLabel}>Skills</Text>
+            <View style={styles.chipsRow}>
+              {ind.skills.map((skill, i) => (
+                <View key={i} style={styles.chip}>
+                  <Text style={styles.chipText}>{skill}</Text>
+                </View>
+              ))}
+            </View>
+          </Card>
+        )}
+
+        {/* About Section */}
+        {bioText && (
+          <Card style={styles.section}>
+            <Text style={styles.sectionLabel}>About</Text>
+            <Text style={styles.aboutText}>{bioText}</Text>
+          </Card>
+        )}
+
+        {/* Portfolio Link - IMDb */}
+        {ind?.imdbUrl && (
+          <Card style={styles.section}>
+            <TouchableOpacity
+              style={styles.portfolioLink}
+              onPress={() => openUrl(ind.imdbUrl!)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.portfolioIconContainer}>
+                <Ionicons name="film-outline" size={20} color={Colors.primary} />
+              </View>
+              <View style={styles.portfolioContent}>
+                <Text style={styles.portfolioTitle}>View Portfolio</Text>
+                <Text style={styles.portfolioSubtitle}>IMDb Profile</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+            </TouchableOpacity>
+          </Card>
+        )}
+
+        {/* Social Links */}
+        {socialLinks.length > 0 && (
+          <Card style={styles.section}>
+            <Text style={styles.sectionLabel}>Social & Links</Text>
+            {socialLinks.map((link, i) => (
+              <TouchableOpacity
+                key={i}
+                style={styles.socialLinkRow}
+                onPress={() => openUrl(link.url!)}
+                onLongPress={() => copyToClipboard(link.url!, link.label)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name={link.icon as any} size={20} color={Colors.primary} />
+                <Text style={styles.socialLinkText}>{link.label}</Text>
+                <Ionicons name="open-outline" size={16} color={Colors.textTertiary} />
+              </TouchableOpacity>
+            ))}
+            {/* Copy Profile Link */}
+            <TouchableOpacity
+              style={styles.copyLinkRow}
+              onPress={copyProfileLink}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="link-outline" size={20} color={Colors.primary} />
+              <Text style={styles.socialLinkText}>Copy Profile Link</Text>
+              <Ionicons name="copy-outline" size={16} color={Colors.textTertiary} />
+            </TouchableOpacity>
+          </Card>
+        )}
 
         {/* Individual Details */}
         {ind && (
-          <>
-            {ind.skills.length > 0 && (
-              <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>Skills</Text>
-                <View style={styles.chipsRow}>
-                  {ind.skills.map((skill, i) => (
-                    <View key={i} style={styles.chip}>
-                      <Text style={styles.chipText}>{skill}</Text>
-                    </View>
-                  ))}
-                </View>
-              </Card>
+          <Card style={styles.section}>
+            <Text style={styles.sectionLabel}>Details</Text>
+            {ind.genres && ind.genres.length > 0 && (
+              <View style={styles.detailRow}>
+                <Ionicons name="film-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>{ind.genres.join(', ')}</Text>
+              </View>
             )}
-
-            <Card style={styles.section}>
-              <Text style={styles.sectionLabel}>Details</Text>
-              {(ind.locationCity || ind.locationState) && (
-                <View style={styles.detailRow}>
-                  <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
-                  <Text style={styles.detailText}>
-                    {[ind.locationCity, ind.locationState].filter(Boolean).join(', ')}
-                  </Text>
-                </View>
-              )}
-              {ind.dailyBudget && (
-                <View style={styles.detailRow}>
-                  <Ionicons name="cash-outline" size={18} color={Colors.textTertiary} />
-                  <Text style={styles.detailText}>
-                    Daily Budget: ₹{(ind.dailyBudget / 100).toLocaleString('en-IN')}/day
-                  </Text>
-                </View>
-              )}
-            </Card>
-
-            {(ind.imdbUrl || ind.instagramUrl) && (
-              <Card style={styles.section}>
-                <Text style={styles.sectionLabel}>Links</Text>
-                {ind.imdbUrl && (
-                  <TouchableOpacity
-                    style={styles.linkRow}
-                    onPress={() => openUrl(ind.imdbUrl!)}
-                  >
-                    <Ionicons name="film-outline" size={18} color={Colors.primary} />
-                    <Text style={styles.linkText}>IMDb Profile</Text>
-                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
-                  </TouchableOpacity>
-                )}
-                {ind.instagramUrl && (
-                  <TouchableOpacity
-                    style={styles.linkRow}
-                    onPress={() => openUrl(ind.instagramUrl!)}
-                  >
-                    <Ionicons name="logo-instagram" size={18} color={Colors.primary} />
-                    <Text style={styles.linkText}>Instagram</Text>
-                    <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
-                  </TouchableOpacity>
-                )}
-              </Card>
+            {(ind.locationCity || ind.locationState) && (
+              <View style={styles.detailRow}>
+                <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>
+                  {[ind.locationCity, ind.locationState].filter(Boolean).join(', ')}
+                </Text>
+              </View>
             )}
-          </>
+            {ind.dailyBudget && (
+              <View style={styles.detailRow}>
+                <Ionicons name="cash-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>
+                  Daily Rate: {formatPaise(ind.dailyBudget)}/day
+                </Text>
+              </View>
+            )}
+            {ind.panNumber && (
+              <View style={styles.detailRow}>
+                <Ionicons name="card-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>PAN: {ind.panNumber}</Text>
+              </View>
+            )}
+          </Card>
         )}
 
         {/* Vendor Details */}
@@ -252,52 +366,45 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
                 {vend.vendorType.charAt(0).toUpperCase() + vend.vendorType.slice(1)}
               </Text>
             </View>
-            {!!vendorLocationToShow && (
-              <View style={styles.detailRow}>
-                <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
-                <Text style={styles.detailText}>
-                  {vendorLocationToShow}
-                </Text>
-              </View>
-            )}
-            {vendorEquipmentNamesToShow.length > 0 && (
-              <View style={styles.detailRow}>
-                <Ionicons name="videocam-outline" size={18} color={Colors.textTertiary} />
-                <Text style={styles.detailText} numberOfLines={2}>
-                  {vendorEquipmentNamesToShow.slice(0, 3).join(', ')}
-                  {vendorEquipmentNamesToShow.length > 3
-                    ? ` +${vendorEquipmentNamesToShow.length - 3} more`
-                    : ''}
-                </Text>
-              </View>
-            )}
             {!!vend.gstNumber && (
               <View style={styles.detailRow}>
                 <Ionicons name="document-text-outline" size={18} color={Colors.textTertiary} />
-                <Text style={styles.detailText}>
-                  GST: {vend.gstNumber}
-                </Text>
+                <Text style={styles.detailText}>GST: {vend.gstNumber}</Text>
               </View>
             )}
-            {!!vend.website && (
-              <TouchableOpacity
-                style={styles.linkRow}
-                onPress={() => openUrl(vend.website!)}
-              >
-                <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                <Text style={styles.linkText}>Website</Text>
-                <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
-              </TouchableOpacity>
+            {vend.isGstVerified && (
+              <View style={styles.verifiedRow}>
+                <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+                <Text style={styles.verifiedText}>GST Verified</Text>
+              </View>
             )}
-            {!!vend.instagramUrl && (
-              <TouchableOpacity
-                style={styles.linkRow}
-                onPress={() => openUrl(vend.instagramUrl!)}
-              >
-                <Ionicons name="logo-instagram" size={18} color={Colors.primary} />
-                <Text style={styles.linkText}>Instagram</Text>
-                <Ionicons name="open-outline" size={14} color={Colors.textTertiary} />
-              </TouchableOpacity>
+            {!!vendorLocationToShow && (
+              <View style={styles.detailRow}>
+                <Ionicons name="location-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.detailText}>{vendorLocationToShow}</Text>
+              </View>
+            )}
+            {/* Equipment List */}
+            {vendorEquipment.length > 0 && (
+              <View style={styles.equipmentSection}>
+                <Text style={styles.equipmentLabel}>Equipment</Text>
+                {vendorEquipment.slice(0, 5).map((eq, i) => (
+                  <View key={i} style={styles.equipmentRow}>
+                    <Ionicons name="cube-outline" size={16} color={Colors.textTertiary} />
+                    <View style={styles.equipmentInfo}>
+                      <Text style={styles.equipmentName}>{eq.name}</Text>
+                      {eq.currentCity && (
+                        <Text style={styles.equipmentLocation}>{eq.currentCity}</Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+                {vendorEquipment.length > 5 && (
+                  <Text style={styles.moreEquipmentText}>
+                    +{vendorEquipment.length - 5} more equipment
+                  </Text>
+                )}
+              </View>
             )}
           </Card>
         )}
@@ -333,14 +440,17 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
               <View key={review.id} style={styles.reviewItem}>
                 <View style={styles.reviewHeader}>
                   <View style={styles.starsRow}>
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Ionicons
-                        key={star}
-                        name={star <= review.rating ? 'star' : 'star-outline'}
-                        size={14}
-                        color={Colors.warning}
-                      />
-                    ))}
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const iconName = star <= review.rating ? 'star' : 'star-outline';
+                      return (
+                        <Ionicons
+                          key={star}
+                          name={iconName as any}
+                          size={14}
+                          color={Colors.warning}
+                        />
+                      );
+                    })}
                   </View>
                   <Text style={styles.reviewDate}>
                     {new Date(review.createdAt).toLocaleDateString('en-IN', {
@@ -452,14 +562,15 @@ const styles = StyleSheet.create({
     color: Colors.error,
     marginBottom: Spacing.lg,
   },
-  avatarSection: {
+  // Hero Section
+  heroSection: {
     alignItems: 'center',
     paddingVertical: Spacing.xxl,
   },
   avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     marginBottom: Spacing.lg,
   },
   displayName: {
@@ -468,23 +579,67 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
-  bio: {
+  roleBadge: {
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusFull,
+    marginBottom: Spacing.sm,
+  },
+  roleBadgeText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+    textTransform: 'capitalize',
+  },
+  genresText: {
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.xxl,
+    marginBottom: Spacing.sm,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  locationText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginLeft: Spacing.xs,
+  },
+  budgetBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusFull,
+    marginBottom: Spacing.md,
+  },
+  budgetText: {
+    ...Typography.smallBold,
+    color: Colors.primary,
+    marginLeft: Spacing.xs,
   },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
   },
   ratingText: {
     ...Typography.captionBold,
     color: Colors.warning,
     marginLeft: Spacing.xs,
   },
+  bioText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: Spacing.md,
+    paddingHorizontal: Spacing.xxl,
+    lineHeight: 22,
+  },
+  // Section
   section: {
     marginBottom: Spacing.lg,
   },
@@ -495,6 +650,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: Spacing.md,
   },
+  // Skills
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -511,6 +667,62 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: '600',
   },
+  // About
+  aboutText: {
+    ...Typography.body,
+    color: Colors.text,
+    lineHeight: 22,
+  },
+  // Portfolio Link
+  portfolioLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  portfolioIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  portfolioContent: {
+    flex: 1,
+    marginLeft: Spacing.md,
+  },
+  portfolioTitle: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  portfolioSubtitle: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  // Social Links
+  socialLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  socialLinkText: {
+    ...Typography.body,
+    color: Colors.primary,
+    marginLeft: Spacing.md,
+    flex: 1,
+  },
+  copyLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.md,
+  },
+  // Details
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -522,17 +734,53 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
     flex: 1,
   },
-  linkRow: {
+  // Verified
+  verifiedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  linkText: {
-    ...Typography.body,
-    color: Colors.primary,
-    marginLeft: Spacing.md,
-    flex: 1,
+  verifiedText: {
+    ...Typography.smallBold,
+    color: Colors.success,
+    marginLeft: Spacing.xs,
   },
+  // Equipment
+  equipmentSection: {
+    marginTop: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  equipmentLabel: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  equipmentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: Spacing.sm,
+  },
+  equipmentInfo: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+  },
+  equipmentName: {
+    ...Typography.body,
+    color: Colors.text,
+  },
+  equipmentLocation: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  moreEquipmentText: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: Spacing.sm,
+  },
+  // Reviews
   reviewItem: {
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
@@ -563,10 +811,22 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
     fontStyle: 'italic',
   },
+  // Actions
   actions: {
     marginTop: Spacing.lg,
   },
   actionSpacer: {
     height: Spacing.md,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  linkText: {
+    ...Typography.body,
+    color: Colors.primary,
+    marginLeft: Spacing.md,
+    flex: 1,
   },
 });

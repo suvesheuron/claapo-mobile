@@ -1,8 +1,7 @@
 import type { VendorType } from '../types/models';
 
 export const ORGANIZATION_COMPANY_TYPES = [
-  'Agency',
-  'Agency & Production House',
+  
   'Line Production',
   'Production House',
 ] as const;

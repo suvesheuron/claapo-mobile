@@ -11,10 +11,14 @@ export type AuthStackParamList = {
     type: 'registration' | 'login' | 'password_reset';
     registrationRole?: 'individual' | 'company' | 'vendor';
     profileSetup?: {
+      displayName?: string;
       skills?: string[];
+      genres?: string[];
       genre?: string;
       companyType?: string;
+      companyName?: string;
       vendorType?: VendorType;
+      vendorServiceCategory?: string;
     };
   };
   ForgotPassword: undefined;

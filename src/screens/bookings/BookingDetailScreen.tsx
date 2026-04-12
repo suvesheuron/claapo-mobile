@@ -501,6 +501,8 @@ const BookingDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                       userId: chatUserId,
                       displayName: chatName,
                       avatarUrl: chatAvatar,
+                      role: chatUser?.role,
+                      companyName: chatUser?.individualProfile?.displayName ?? chatUser?.vendorProfile?.companyName ?? chatUser?.companyProfile?.companyName,
                     },
                   });
                 }}

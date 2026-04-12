@@ -40,6 +40,10 @@ export async function updateProject(id: string, data: Partial<CreateProjectPaylo
   return api.patch<Project>(`/projects/${id}`, data);
 }
 
+export async function deleteProject(id: string) {
+  return api.delete<void>(`/projects/${id}`);
+}
+
 export async function getOngoingProjects() {
   const res = await api.get<any>('/bookings/incoming?status=accepted&status=locked');
   if (Array.isArray(res)) return res as BookingRequest[];

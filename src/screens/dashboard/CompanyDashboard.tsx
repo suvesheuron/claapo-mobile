@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Modal,
+  Animated,
+  Dimensions,
   Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,16 +23,41 @@ import { getMyProfile } from '../../api/endpoints/profile';
 import { getProjects } from '../../api/endpoints/projects';
 import { getOutgoingBookings } from '../../api/endpoints/bookings';
 import { api } from '../../api/client';
-import { getProjectDayMessages } from '../../api/endpoints/chat';
+import { getProjectDayMessages, getConversationWithUserForProject } from '../../api/endpoints/chat';
 import type { Project, BookingRequest } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
+
+// ─── Types ──────────────────────────────────────────────────────────────────
 
 interface DayChatMessage {
   id: string;
   content: string | null;
   createdAt: string;
+  senderId: string;
   senderLabel: string;
   conversationId: string;
+  otherParticipantId?: string;
+  otherParticipantName?: string;
+}
+
+interface ChatParticipant {
+  id: string;
+  name: string;
+  role?: string;
+  companyName?: string;
+  messageCount: number;
+  lastAt: string;
+  lastContent: string | null;
+  sampleMessage: DayChatMessage;
+  otherParticipantName?: string;
+}
+
+interface PersonChatMessage {
+  id: string;
+  senderId: string;
+  senderLabel: string;
+  content: string | null;
+  createdAt: string;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -56,10 +83,16 @@ export default function CompanyDashboard() {
   // Date panel state
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [panelDate, setPanelDate] = useState<{ day: number; month: string; year: number; dateIso: string } | null>(null);
-  const [dayChatsForProject, setDayChatsForProject] = useState<string | null>(null);
-  const [dayChatsLoading, setDayChatsLoading] = useState(false);
-  const [dayChatsItems, setDayChatsItems] = useState<DayChatMessage[]>([]);
-  const [dayChatsError, setDayChatsError] = useState<string | null>(null);
+
+  // Chat state — grouped by project
+  const [allProjectChats, setAllProjectChats] = useState<Record<string, DayChatMessage[]>>({});
+  const [chatsLoading, setChatsLoading] = useState(false);
+  const [chatsError, setChatsError] = useState<string | null>(null);
+  const [expandedChatProject, setExpandedChatProject] = useState<string | null>(null);
+  const [expandedChatPerson, setExpandedChatPerson] = useState<string | null>(null);
+  const [personChatMessages, setPersonChatMessages] = useState<PersonChatMessage[]>([]);
+  const [personChatLoading, setPersonChatLoading] = useState(false);
+  const [personChatError, setPersonChatError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -101,17 +134,12 @@ export default function CompanyDashboard() {
     setRefreshing(false);
   }, [fetchData]);
 
-  const activeProjects = projects.filter((p) => p.status === 'active' || p.status === 'open');
-  const pendingBookings = bookings.filter((b) => b.status === 'pending');
-  const totalSpent = bookings
-    .filter((b) => b.status === 'accepted' || b.status === 'locked' || b.status === 'completed')
-    .reduce((sum, b) => sum + (b.rateOffered ?? 0), 0);
+  const activeProjects = projects.filter((p) => p.status === 'active' || p.status === 'open').length;
+  const crewHired = bookings.length;
 
   const stats = [
-    { label: 'Active Projects', value: String(activeProjects.length), icon: 'folder' as const, color: Colors.primary },
-    { label: 'Pending Bookings', value: String(pendingBookings.length), icon: 'time' as const, color: Colors.warning },
-    { label: 'Total Projects', value: String(projects.length), icon: 'people' as const, color: Colors.info },
-    { label: 'Total Spent', value: formatPaise(totalSpent), icon: 'wallet' as const, color: Colors.success },
+    { label: 'Active Projects', value: String(activeProjects), icon: 'folder' as const, color: Colors.warning, bg: Colors.warningLight, iconColor: Colors.warning },
+    { label: 'Crew Hired', value: String(crewHired), icon: 'people' as const, color: Colors.success, bg: Colors.successLight, iconColor: Colors.success },
   ];
 
   const ongoingProjects = projects.filter(p => p.status !== 'completed' && p.status !== 'cancelled').slice(0, 4);
@@ -120,13 +148,6 @@ export default function CompanyDashboard() {
     { label: 'New Project', icon: 'add-circle-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Projects', { screen: 'CreateProject' }), primary: true },
     { label: 'Find Crew', icon: 'search-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search'), primary: false },
     { label: 'Find Vendors', icon: 'truck-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search', { type: 'vendors' }), primary: false },
-  ];
-
-  const additionalActions = [
-    { label: 'My Bookings', icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('BookingsList') },
-    { label: 'Invoices', icon: 'document-text-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('InvoicesList') },
-    { label: 'Cancel Requests', icon: 'close-circle-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('CancelRequests') },
-    { label: 'Team', icon: 'people-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Team') },
   ];
 
   const getProjectStatusColor = (status: string) => {
@@ -149,65 +170,43 @@ export default function CompanyDashboard() {
     }
   };
 
-  // Fetch chat messages for a specific project and date (server-side API)
-  const fetchProjectDayChats = useCallback(async (projectId: string, dateIso: string) => {
-    const res = await getProjectDayMessages(projectId, dateIso);
-    return (res.items ?? []).map((m) => ({
-      id: m.id,
-      content: m.content,
-      createdAt: m.createdAt,
-      senderLabel: m.senderLabel ?? '—',
-      conversationId: m.conversationId,
-    }));
-  }, []);
+  // Load conversation for a specific participant (filtered to selected date)
+  const loadPersonChat = useCallback(async (participantId: string, projectId: string, _conversationId: string) => {
+    setPersonChatLoading(true);
+    setPersonChatError(null);
+    setPersonChatMessages([]);
 
-  const toggleDayChats = useCallback(
-    (projectId: string, dateIso: string) => {
-      if (dayChatsForProject === projectId) {
-        setDayChatsForProject(null);
-        setDayChatsItems([]);
-        setDayChatsError(null);
-        return;
-      }
-      setDayChatsForProject(projectId);
-      setDayChatsLoading(true);
-      setDayChatsError(null);
-      setDayChatsItems([]);
-
-      fetchProjectDayChats(projectId, dateIso)
-        .then(setDayChatsItems)
-        .catch((err) => {
-          setDayChatsError(err.message ?? 'Could not load chats');
-          setDayChatsItems([]);
+    try {
+      const res = await getConversationWithUserForProject(participantId, projectId, 200);
+      // Filter messages to only show those from the selected date
+      const selectedDateIso = panelDate?.dateIso;
+      const filteredAndSorted: PersonChatMessage[] = (res.messages ?? [])
+        .filter((m) => {
+          // If no date selected, show all messages (fallback)
+          if (!selectedDateIso) return true;
+          // Compare date portions only (YYYY-MM-DD)
+          const msgDate = new Date(m.createdAt);
+          const selectedDate = new Date(selectedDateIso);
+          return msgDate.getFullYear() === selectedDate.getFullYear() &&
+                 msgDate.getMonth() === selectedDate.getMonth() &&
+                 msgDate.getDate() === selectedDate.getDate();
         })
-        .finally(() => setDayChatsLoading(false));
-    },
-    [dayChatsForProject, fetchProjectDayChats],
-  );
-
-  const handleDatePress = useCallback((dateStr: string) => {
-    const date = new Date(dateStr);
-    const day = date.getDate();
-    const month = MONTHS[date.getMonth()];
-    const year = date.getFullYear();
-
-    setSelectedDate(dateStr);
-    setPanelDate({ day, month, year, dateIso: dateStr });
-    setDayChatsForProject(null);
-    setDayChatsItems([]);
-    setDayChatsError(null);
-  }, []);
-
-  const closePanel = () => {
-    setSelectedDate(null);
-    setPanelDate(null);
-    setDayChatsForProject(null);
-    setDayChatsItems([]);
-    setDayChatsError(null);
-  };
-
-  const fmtChatTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+        .slice()
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+        .map((m) => ({
+          id: m.id,
+          senderId: m.senderId,
+          senderLabel: ((m as any).sender?.displayName ?? (m as any).senderLabel ?? '—') as string,
+          content: m.content ?? null,
+          createdAt: m.createdAt,
+        }));
+      setPersonChatMessages(filteredAndSorted);
+    } catch (err: any) {
+      setPersonChatError(err?.message ?? 'Could not load conversation.');
+    } finally {
+      setPersonChatLoading(false);
+    }
+  }, [panelDate?.dateIso]);
 
   const projectsForSelectedDate = useMemo(() => {
     if (!panelDate?.dateIso) return [];
@@ -219,6 +218,142 @@ export default function CompanyDashboard() {
       return selected >= start && selected <= end;
     });
   }, [projects, panelDate]);
+
+  // Fetch chat messages for all projects on the selected date
+  const fetchAllProjectDayChats = useCallback(async (dateIso: string) => {
+    if (!projects.length) return; // Use ALL projects, not just projectsForSelectedDate
+    setChatsLoading(true);
+    setChatsError(null);
+    setAllProjectChats({});
+    setExpandedChatProject(null);
+    setExpandedChatPerson(null);
+    setPersonChatMessages([]);
+
+    const results: Record<string, DayChatMessage[]> = {};
+    try {
+      await Promise.all(
+        projects.map(async (project) => {
+          try {
+            const res = await getProjectDayMessages(project.id, dateIso);
+            const items: DayChatMessage[] = (res.items ?? []).map((m) => ({
+              id: m.id,
+              content: m.content,
+              createdAt: m.createdAt,
+              senderId: m.senderId,
+              senderLabel: m.senderLabel ?? '—',
+              conversationId: m.conversationId,
+              otherParticipantId: m.otherParticipantId,
+              otherParticipantName: m.otherParticipantName,
+            }));
+            if (items.length > 0) {
+              results[project.id] = items;
+            }
+          } catch {
+            // Skip projects that fail to load
+          }
+        }),
+      );
+      setAllProjectChats(results);
+    } catch (err: any) {
+      setChatsError(err?.message ?? 'Could not load project chats for this date.');
+    } finally {
+      setChatsLoading(false);
+    }
+  }, [projects]);
+
+  const handleDatePress = useCallback((dateStr: string) => {
+    const date = new Date(dateStr);
+    const day = date.getDate();
+    const month = MONTHS[date.getMonth()];
+    const year = date.getFullYear();
+
+    setSelectedDate(dateStr);
+    setPanelDate({ day, month, year, dateIso: dateStr });
+    setAllProjectChats({});
+    setChatsError(null);
+    setExpandedChatProject(null);
+    setExpandedChatPerson(null);
+    setPersonChatMessages([]);
+    setPersonChatError(null);
+    setPersonChatLoading(false);
+  }, []);
+
+  const closePanel = () => {
+    setSelectedDate(null);
+    setPanelDate(null);
+    setAllProjectChats({});
+    setChatsError(null);
+    setExpandedChatProject(null);
+    setExpandedChatPerson(null);
+    setPersonChatMessages([]);
+    setPersonChatError(null);
+    setPersonChatLoading(false);
+  };
+
+  const fmtChatTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+  // Build participants from project chat messages - matching web UI logic
+  const buildParticipants = useCallback((messages: DayChatMessage[]): ChatParticipant[] => {
+    const participantMap = new Map<string, ChatParticipant>();
+    for (const m of messages) {
+      const pid = m.otherParticipantId;
+      if (!pid) continue;
+      
+      // Get participant name - prefer otherParticipantName from backend (most reliable)
+      const participantName = m.otherParticipantName ??
+                             (m.senderId === pid ? m.senderLabel : null) ??
+                             '—';
+      
+      const existing = participantMap.get(pid);
+      if (!existing) {
+        participantMap.set(pid, {
+          id: pid,
+          name: participantName,
+          messageCount: 1,
+          lastAt: m.createdAt,
+          lastContent: m.content,
+          sampleMessage: m,
+          otherParticipantName: m.otherParticipantName,
+        });
+      } else {
+        existing.messageCount += 1;
+        // Update name if we found a better one (from otherParticipantName)
+        if (m.otherParticipantName && existing.name === '—') {
+          existing.name = m.otherParticipantName;
+          existing.otherParticipantName = m.otherParticipantName;
+        }
+        if (new Date(m.createdAt).getTime() > new Date(existing.lastAt).getTime()) {
+          existing.lastAt = m.createdAt;
+          existing.lastContent = m.content;
+          existing.sampleMessage = m;
+        }
+      }
+    }
+    return Array.from(participantMap.values()).sort(
+      (a, b) => new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime(),
+    );
+  }, []);
+
+  // Fetch chats when panel opens
+  useEffect(() => {
+    if (!panelDate?.dateIso) return;
+    void fetchAllProjectDayChats(panelDate.dateIso);
+  }, [panelDate?.dateIso, fetchAllProjectDayChats]);
+
+  // Load person chat when expanded
+  useEffect(() => {
+    if (!expandedChatPerson || !expandedChatProject) {
+      setPersonChatMessages([]);
+      setPersonChatError(null);
+      setPersonChatLoading(false);
+      return;
+    }
+    const msgs = allProjectChats[expandedChatProject] ?? [];
+    const sample = msgs.find((m) => m.otherParticipantId === expandedChatPerson);
+    if (!sample) return;
+    void loadPersonChat(expandedChatPerson, expandedChatProject, sample.conversationId);
+  }, [expandedChatPerson, expandedChatProject, allProjectChats, loadPersonChat]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -267,18 +402,18 @@ export default function CompanyDashboard() {
 
         {/* Calendar Widget */}
         <View style={styles.calendarSection}>
-          <Text style={styles.sectionTitle}>Project Calendar</Text>
+          <Text style={styles.sectionTitle}>Schedule</Text>
           <CalendarWidget
             onPressViewSchedule={() => navigation.navigate('CompanyAvailability')}
             onDatePress={handleDatePress}
           />
         </View>
 
-        {/* Stats Grid (2x2) */}
+        {/* Stats — 2 cards matching web */}
         <View style={styles.statsGrid}>
           {loading ? (
             <>
-              {[1, 2, 3, 4].map(i => (
+              {[1, 2].map(i => (
                 <View key={i} style={styles.statCardLoading}>
                   <ActivityIndicator size="small" color={Colors.primary} />
                 </View>
@@ -287,20 +422,57 @@ export default function CompanyDashboard() {
           ) : (
             stats.map((stat, index) => (
               <View key={index} style={styles.statCard}>
-                <Ionicons name={stat.icon} size={20} color={stat.color} />
-                <Text style={styles.statValue}>{stat.value}</Text>
-                <Text style={styles.statLabel}>{stat.label}</Text>
+                <View style={[styles.statIconContainer, { backgroundColor: stat.bg }]}>
+                  <Ionicons name={stat.icon} size={24} color={stat.iconColor} />
+                </View>
+                <View>
+                  <Text style={styles.statValue}>{stat.value}</Text>
+                  <Text style={styles.statLabel}>{stat.label}</Text>
+                </View>
               </View>
             ))
           )}
         </View>
 
-        {/* Ongoing Projects */}
+        {/* Quick Links — Requests, Chats, Notifications */}
+        <View style={styles.quickLinksGrid}>
+          {[
+            { label: 'Requests', icon: 'people' as const, desc: 'Booking requests', screen: 'ProjectsList' },
+            { label: 'Chats', icon: 'chatbubble' as const, desc: 'Open conversations', screen: 'Conversations' },
+            { label: 'Notifications', icon: 'notifications' as const, desc: 'Project updates', screen: 'Notifications' },
+          ].map((link, i) => (
+            <TouchableOpacity
+              key={i}
+              style={styles.quickLinkCard}
+              onPress={() => {
+                if (link.screen === 'Conversations') {
+                  navigation.navigate('Chat', { screen: 'ConversationsList' });
+                } else {
+                  navigation.navigate('Projects', { screen: link.screen });
+                }
+              }}
+              activeOpacity={0.7}
+            >
+              <View style={styles.quickLinkIconContainer}>
+                <Ionicons name={link.icon} size={20} color={Colors.primary} />
+              </View>
+              <Text style={styles.quickLinkLabel}>{link.label}</Text>
+              <Text style={styles.quickLinkDesc}>{link.desc}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Ongoing Projects — matching web sidebar */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Ongoing Projects</Text>
+            <View style={styles.sectionTitleRow}>
+              <View style={styles.sectionTitleIcon}>
+                <Ionicons name="folder-outline" size={10} color={Colors.primary} />
+              </View>
+              <Text style={styles.sectionTitle}>Ongoing Projects</Text>
+            </View>
             <TouchableOpacity onPress={() => navigation.navigate('Projects', { screen: 'ProjectsList' })}>
-              <Text style={styles.seeAll}>See All</Text>
+              <Text style={styles.seeAll}>All</Text>
             </TouchableOpacity>
           </View>
           {loading ? (
@@ -308,58 +480,54 @@ export default function CompanyDashboard() {
               <ActivityIndicator size="small" color={Colors.primary} />
             </View>
           ) : ongoingProjects.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>No ongoing projects. Create your first project!</Text>
+            <View style={styles.ongoingEmpty}>
+              <Text style={styles.ongoingEmptyText}>No ongoing projects</Text>
             </View>
           ) : (
-            ongoingProjects.map((project) => (
-              <TouchableOpacity
-                key={project.id}
-                style={styles.projectCard}
-                onPress={() => navigation.navigate('Projects', { screen: 'ProjectDetail', params: { projectId: project.id, project } })}
-                activeOpacity={0.7}
-              >
-                <View style={styles.projectTop}>
-                  <Text style={styles.projectTitle}>{project.title}</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: getProjectStatusBg(project.status) }]}>
-                    <Text style={[styles.statusText, { color: getProjectStatusColor(project.status) }]}>
-                      {(() => {
-                        const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
-                        return cfg.label;
-                      })()}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.projectMeta}>
-                  {project.roles && project.roles.length > 0 && (
-                    <View style={styles.metaItem}>
-                      <Ionicons name="people-outline" size={14} color={Colors.textTertiary} />
-                      <Text style={styles.metaText}>{project.roles.length} role{project.roles.length > 1 ? 's' : ''}</Text>
+            <View style={styles.ongoingList}>
+              {ongoingProjects.map((project) => {
+                const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
+                return (
+                  <TouchableOpacity
+                    key={project.id}
+                    style={styles.ongoingCard}
+                    onPress={() => navigation.navigate('Projects', {
+                      screen: 'ProjectDetail',
+                      params: { projectId: project.id, project }
+                    })}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.ongoingCardTop}>
+                      <View style={styles.ongoingCardTitleRow}>
+                        <Text style={styles.ongoingCardTitle} numberOfLines={1}>{project.title}</Text>
+                        <View style={[styles.ongoingStatusBadge, { backgroundColor: cfg.bg, borderColor: cfg.border }]}>
+                          <View style={[styles.statusDot, { backgroundColor: cfg.dot }]} />
+                          <Text style={[styles.ongoingStatusText, { color: cfg.text }]}>
+                            {cfg.label}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
-                  )}
-                  <View style={styles.metaItem}>
-                    <Ionicons name="calendar-outline" size={14} color={Colors.textTertiary} />
-                    <Text style={styles.metaText}>
-                      {new Date(project.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))
+                    {project.productionHouseName && (
+                      <Text style={styles.ongoingCardSubtitle} numberOfLines={1}>{project.productionHouseName}</Text>
+                    )}
+                    {project.shootDates && project.shootDates.length > 0 && (
+                      <Text style={styles.ongoingCardMeta} numberOfLines={1}>
+                        <Ionicons name="film-outline" size={12} color={Colors.textTertiary} />
+                        {' '}{project.shootDates.length} shoot date{project.shootDates.length > 1 ? 's' : ''}
+                      </Text>
+                    )}
+                    {project.locationCity && (
+                      <Text style={styles.ongoingCardMeta} numberOfLines={1}>
+                        <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
+                        {' '}{project.locationCity}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           )}
-        </View>
-
-        {/* Additional Actions */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.actionsRow}>
-            {additionalActions.map((action, index) => (
-              <TouchableOpacity key={index} style={styles.actionButton} onPress={action.onPress}>
-                <Ionicons name={action.icon} size={20} color={Colors.primary} />
-                <Text style={styles.actionLabel}>{action.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
         </View>
 
         <View style={{ height: 90 }} />
@@ -383,163 +551,341 @@ export default function CompanyDashboard() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            {/* Modal Header with Summary Pills */}
+            {/* Modal Header — date icon, title, summary pills */}
             <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
-                <Text style={styles.modalDateTitle}>
-                  {panelDate ? `${panelDate.month} ${panelDate.day}, ${panelDate.year}` : ''}
-                </Text>
-                <View style={styles.summaryPills}>
-                  <View style={styles.summaryPill}>
-                    <Ionicons name="folder-outline" size={12} color={Colors.primary} />
-                    <Text style={styles.summaryPillText}>
-                      {projectsForSelectedDate.length} project{projectsForSelectedDate.length !== 1 ? 's' : ''}
+              <View style={styles.modalHeaderContent}>
+                <View style={styles.modalHeaderTop}>
+                  <View style={styles.modalDateIconContainer}>
+                    <Text style={styles.modalDateIconMonth}>{panelDate?.month.slice(0, 3) ?? ''}</Text>
+                    <Text style={styles.modalDateIconDay}>{panelDate?.day ?? ''}</Text>
+                  </View>
+                  <View style={styles.modalHeaderTitle}>
+                    <Text style={styles.modalWeekday}>
+                      {panelDate?.dateIso ? new Date(`${panelDate.dateIso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' }) : ''}
+                    </Text>
+                    <Text style={styles.modalDateTitle}>
+                      {panelDate ? `${panelDate.month} ${panelDate.year}` : ''}
                     </Text>
                   </View>
-                  {dayChatsItems.length > 0 && (
-                    <View style={styles.summaryPill}>
-                      <Ionicons name="chatbubbles-outline" size={12} color={Colors.success} />
-                      <Text style={styles.summaryPillText}>
-                        {dayChatsItems.length} message{dayChatsItems.length !== 1 ? 's' : ''}
-                      </Text>
-                    </View>
-                  )}
+                </View>
+                {/* Summary Pills */}
+                <View style={styles.summaryPills}>
+                  <View style={styles.summaryPill}>
+                    <Ionicons name="folder-outline" size={10} color={Colors.primary} />
+                    <Text style={styles.summaryPillText}>
+                      {Object.keys(allProjectChats).length} {Object.keys(allProjectChats).length === 1 ? 'project' : 'projects'}
+                    </Text>
+                  </View>
+                  {(() => {
+                    const totalMsgs = Object.values(allProjectChats).reduce((acc, msgs) => acc + msgs.length, 0);
+                    return totalMsgs > 0 ? (
+                      <View style={styles.summaryPill}>
+                        <Ionicons name="chatbubble-outline" size={10} color={Colors.info} />
+                        <Text style={styles.summaryPillText}>
+                          {totalMsgs} {totalMsgs === 1 ? 'message' : 'messages'}
+                        </Text>
+                      </View>
+                    ) : null;
+                  })()}
                 </View>
               </View>
-              <TouchableOpacity onPress={closePanel} style={styles.closeButton}>
-                <Ionicons name="close" size={24} color={Colors.text} />
+              <TouchableOpacity onPress={closePanel} style={styles.closeButton} activeOpacity={0.7}>
+                <Ionicons name="close" size={20} color={Colors.text} />
               </TouchableOpacity>
             </View>
 
             <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
-              {/* Projects List */}
+              {/* ── Projects Section ─────────────────────────────────────── */}
               <View style={styles.modalSection}>
-                {projectsForSelectedDate.length === 0 ? (
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionHeaderAccent} />
+                  <Text style={styles.sectionHeaderLabel}>Projects</Text>
+                </View>
+
+                {/* Show projects that have chats on this date, not just projects scheduled on this date */}
+                {Object.keys(allProjectChats).length === 0 ? (
                   <View style={styles.emptyModalCard}>
-                    <Ionicons name="calendar-outline" size={48} color={Colors.textTertiary} />
-                    <Text style={styles.emptyModalTitle}>No projects scheduled</Text>
-                    <Text style={styles.emptyModalSubtitle}>Create a project to get started</Text>
+                    <View style={styles.emptyModalIconContainer}>
+                      <Ionicons name="folder-outline" size={28} color={Colors.primary} />
+                    </View>
+                    <Text style={styles.emptyModalTitle}>No project chats on this date</Text>
+                    <Text style={styles.emptyModalSubtitle}>Projects with chat activity will appear here</Text>
                     <TouchableOpacity
                       style={styles.createProjectButton}
                       onPress={() => {
                         closePanel();
                         navigation.navigate('Projects', { screen: 'CreateProject' });
                       }}
+                      activeOpacity={0.8}
                     >
-                      <Ionicons name="add-circle-outline" size={18} color={Colors.surface} />
+                      <Ionicons name="add-circle-outline" size={16} color={Colors.surface} />
                       <Text style={styles.createProjectButtonText}>Create Project</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
-                  projectsForSelectedDate.map((project) => {
+                  projects
+                    .filter((p) => allProjectChats[p.id] && allProjectChats[p.id].length > 0)
+                    .map((project) => {
                     const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
-                    const isChatOpen = dayChatsForProject === project.id;
+                    const isExpanded = expandedChatProject === project.id;
+                    const projectMsgs = allProjectChats[project.id] ?? [];
+                    const participants = buildParticipants(projectMsgs);
+                    const hasChat = projectMsgs.length > 0;
+                    const isPersonView = isExpanded && !!expandedChatPerson;
 
                     return (
                       <View key={project.id} style={styles.modalProjectCard}>
-                        {/* Status Accent Bar */}
+                        {/* Accent Bar */}
                         <View style={[styles.projectAccent, { backgroundColor: cfg.dot }]} />
-                        
-                        <View style={styles.modalProjectHeader}>
-                          <View style={styles.modalProjectInfo}>
-                            <Text style={styles.modalProjectTitle}>{project.title}</Text>
-                            {project.productionHouseName && (
-                              <Text style={styles.modalProjectSubtitle}>{project.productionHouseName}</Text>
-                            )}
-                            {project.locationCity && (
-                              <View style={styles.locationRow}>
-                                <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
-                                <Text style={styles.locationText}>{project.locationCity}</Text>
-                              </View>
-                            )}
+
+                        <View style={styles.projectCardInner}>
+                          {/* Project Header */}
+                          <View style={styles.modalProjectHeader}>
+                            <View style={{ flex: 1, marginRight: Spacing.sm }}>
+                              <Text style={styles.modalProjectTitle}>{project.title}</Text>
+                              {project.productionHouseName && (
+                                <Text style={styles.modalProjectSubtitle}>{project.productionHouseName}</Text>
+                              )}
+                              {project.locationCity && (
+                                <View style={styles.locationRow}>
+                                  <Ionicons name="location-outline" size={12} color={Colors.textTertiary} />
+                                  <Text style={styles.locationText}>{project.locationCity}</Text>
+                                </View>
+                              )}
+                            </View>
+                            <View style={[styles.modalStatusBadge, { backgroundColor: cfg.bg, borderColor: cfg.border }]}>
+                              <View style={[styles.statusDot, { backgroundColor: cfg.dot }]} />
+                              <Text style={[styles.modalStatusText, { color: cfg.text }]}>
+                                {cfg.label}
+                              </Text>
+                            </View>
                           </View>
-                          <View style={[styles.modalStatusBadge, { backgroundColor: cfg.bg }]}>
-                            <View style={[styles.statusDot, { backgroundColor: cfg.dot }]} />
-                            <Text style={[styles.modalStatusText, { color: cfg.text }]}>
-                              {cfg.label}
-                            </Text>
+
+                          {/* Action Buttons — 3 buttons matching web */}
+                          <View style={styles.projectActions}>
+                            <TouchableOpacity
+                              style={[styles.projectActionButton, { backgroundColor: Colors.primary }]}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                closePanel();
+                                navigation.navigate('Projects', {
+                                  screen: 'ProjectDetail',
+                                  params: { projectId: project.id, project },
+                                });
+                              }}
+                            >
+                              <Ionicons name="eye-outline" size={12} color={Colors.surface} />
+                              <Text style={[styles.projectActionButtonText, { color: Colors.surface }]}>View</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.projectActionButton}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                closePanel();
+                                navigation.navigate('Search');
+                              }}
+                            >
+                              <Ionicons name="people-outline" size={12} color={Colors.primary} />
+                              <Text style={styles.projectActionButtonText}>Crew</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.projectActionButton, { borderColor: Colors.warning + '60' }]}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                closePanel();
+                                navigation.navigate('CancelRequests');
+                              }}
+                            >
+                              <Ionicons name="ban-outline" size={12} color={Colors.warning} />
+                              <Text style={[styles.projectActionButtonText, { color: Colors.warning }]}>Cancel</Text>
+                            </TouchableOpacity>
                           </View>
                         </View>
 
-                        {/* Action Buttons */}
-                        <View style={styles.projectActions}>
-                          <TouchableOpacity
-                            style={styles.projectActionButton}
-                            onPress={() => {
-                              closePanel();
-                              navigation.navigate('Projects', { 
-                                screen: 'ProjectDetail', 
-                                params: { projectId: project.id, project } 
-                              });
-                            }}
-                          >
-                            <Ionicons name="eye-outline" size={16} color={Colors.primary} />
-                            <Text style={[styles.projectActionButtonText]}>View</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.projectActionButton}
-                            onPress={() => {
-                              closePanel();
-                              navigation.navigate('Search');
-                            }}
-                          >
-                            <Ionicons name="people-outline" size={16} color={Colors.success} />
-                            <Text style={[styles.projectActionButtonText, { color: Colors.success }]}>Find Crew</Text>
-                          </TouchableOpacity>
-                        </View>
-
-                        {/* Toggle Chat Button */}
-                        <TouchableOpacity
-                          style={[styles.chatToggleButton, isChatOpen && styles.chatToggleButtonActive]}
-                          onPress={() => toggleDayChats(project.id, panelDate!.dateIso)}
-                        >
-                          <Ionicons
-                            name={isChatOpen ? 'chatbubbles' : 'chatbubbles-outline'}
-                            size={16}
-                            color={isChatOpen ? Colors.surface : Colors.primary}
-                          />
-                          <Text style={[styles.chatToggleText, isChatOpen && styles.chatToggleTextActive]}>
-                            {isChatOpen ? 'Hide Messages' : 'Show Messages'}
-                          </Text>
-                        </TouchableOpacity>
-
-                        {/* Chat Messages */}
-                        {isChatOpen && (
+                        {/* ── Chat Section ───────────────────────────────── */}
+                        {hasChat && (
                           <View style={styles.chatSection}>
-                            {dayChatsLoading && (
-                              <View style={styles.chatLoading}>
-                                <ActivityIndicator size="small" color={Colors.primary} />
-                                <Text style={styles.chatLoadingText}>Loading messages...</Text>
+                            <TouchableOpacity
+                              style={[styles.chatProjectHeader, isExpanded && styles.chatProjectHeaderActive]}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                if (isExpanded) {
+                                  setExpandedChatProject(null);
+                                  setExpandedChatPerson(null);
+                                } else {
+                                  setExpandedChatProject(project.id);
+                                  setExpandedChatPerson(null);
+                                  setPersonChatMessages([]);
+                                  setPersonChatError(null);
+                                  setPersonChatLoading(false);
+                                }
+                              }}
+                            >
+                              <View style={[styles.chatProjectIcon, isExpanded ? { backgroundColor: Colors.primary } : { backgroundColor: Colors.primaryLight }]}>
+                                <Ionicons
+                                  name="folder-outline"
+                                  size={12}
+                                  color={isExpanded ? Colors.surface : Colors.primary}
+                                />
                               </View>
-                            )}
-
-                            {dayChatsError && (
-                              <View style={styles.chatError}>
-                                <Ionicons name="alert-circle" size={16} color={Colors.error} />
-                                <Text style={styles.chatErrorText}>{dayChatsError}</Text>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.chatProjectTitle}>{project.title}</Text>
+                                <Text style={styles.chatProjectMeta}>
+                                  {participants.length} {participants.length === 1 ? 'person' : 'people'}
+                                  {' · '}
+                                  {projectMsgs.length} {projectMsgs.length === 1 ? 'msg' : 'msgs'}
+                                </Text>
                               </View>
-                            )}
+                              <Ionicons
+                                name="chevron-forward"
+                                size={14}
+                                color={Colors.textTertiary}
+                                style={isExpanded ? styles.chatChevronRotated : undefined}
+                              />
+                            </TouchableOpacity>
 
-                            {!dayChatsLoading && !dayChatsError && dayChatsItems.length === 0 && (
-                              <View style={styles.chatEmpty}>
-                                <Ionicons name="chatbox-ellipses-outline" size={32} color={Colors.textTertiary} />
-                                <Text style={styles.chatEmptyText}>No messages on this day</Text>
-                              </View>
-                            )}
-
-                            {!dayChatsLoading && dayChatsItems.length > 0 && (
-                              <View style={styles.chatMessages}>
-                                {dayChatsItems.map((msg) => (
-                                  <View key={msg.id} style={styles.chatMessage}>
-                                    <View style={styles.chatMessageHeader}>
-                                      <Text style={styles.chatSenderName}>{msg.senderLabel}</Text>
-                                      <Text style={styles.chatTime}>{fmtChatTime(msg.createdAt)}</Text>
+                            {isExpanded && (
+                              <View style={styles.chatBody}>
+                                {isPersonView ? (
+                                  /* ── Person Chat View ────────────────── */
+                                  <View>
+                                    {/* Person Header with Back */}
+                                    <View style={styles.personHeader}>
+                                      <TouchableOpacity
+                                        onPress={() => {
+                                          setExpandedChatPerson(null);
+                                          setPersonChatMessages([]);
+                                          setPersonChatError(null);
+                                          setPersonChatLoading(false);
+                                        }}
+                                        style={styles.personBackBtn}
+                                        activeOpacity={0.7}
+                                      >
+                                        <Ionicons name="chevron-back" size={14} color={Colors.text} />
+                                      </TouchableOpacity>
+                                      {(() => {
+                                        const p = participants.find((x) => x.id === expandedChatPerson);
+                                        if (!p) return null;
+                                        const initial = (p.name?.trim?.()[0] ?? '?').toUpperCase();
+                                        return (
+                                          <>
+                                            <View style={styles.personAvatar}>
+                                              <Text style={styles.personAvatarText}>{initial}</Text>
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                              <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
+                                              <Text style={styles.personMeta}>
+                                                {personChatLoading
+                                                  ? 'Loading…'
+                                                  : `${personChatMessages.length} ${personChatMessages.length === 1 ? 'message' : 'messages'}`}
+                                              </Text>
+                                            </View>
+                                            <TouchableOpacity
+                                              onPress={() => {
+                                                navigation.navigate('Chat', {
+                                                  screen: 'ChatScreen',
+                                                  params: {
+                                                    userId: p.id,
+                                                    displayName: p.name,
+                                                    avatarUrl: null,
+                                                    role: p.role,
+                                                    companyName: p.companyName,
+                                                  },
+                                                });
+                                              }}
+                                              style={styles.personOpenBtn}
+                                              activeOpacity={0.8}
+                                            >
+                                              <Ionicons name="chatbubble" size={10} color={Colors.surface} />
+                                              <Text style={styles.personOpenText}>Open</Text>
+                                            </TouchableOpacity>
+                                          </>
+                                        );
+                                      })()}
                                     </View>
-                                    {msg.content && (
-                                      <Text style={styles.chatContent}>{msg.content}</Text>
-                                    )}
+
+                                    {/* Messages */}
+                                    <ScrollView
+                                      style={styles.personMessages}
+                                      showsVerticalScrollIndicator={false}
+                                    >
+                                      {personChatLoading && (
+                                        <View style={styles.personMsgLoading}>
+                                          <ActivityIndicator size="small" color={Colors.primary} />
+                                        </View>
+                                      )}
+                                      {personChatError && (
+                                        <View style={styles.personMsgError}>
+                                          <Text style={styles.personMsgErrorText}>{personChatError}</Text>
+                                        </View>
+                                      )}
+                                      {!personChatLoading && !personChatError && personChatMessages.length === 0 && (
+                                        <Text style={styles.personMsgEmpty}>No messages on this date.</Text>
+                                      )}
+                                      {(() => {
+                                        // No need for date dividers since all messages are from the same date
+                                        return personChatMessages.map((m) => {
+                                          const isFromPerson = m.senderId === expandedChatPerson;
+                                          return (
+                                            <View key={m.id}>
+                                              <View style={[styles.msgBubbleWrapper, isFromPerson ? { alignSelf: 'flex-start' } : { alignSelf: 'flex-end' }]}>
+                                                <View style={[styles.msgBubble, isFromPerson ? styles.msgBubbleIncoming : styles.msgBubbleOutgoing]}>
+                                                  <Text style={[styles.msgBubbleText, isFromPerson ? { color: Colors.text } : { color: Colors.surface }]}>
+                                                    {m.content?.trim() || (
+                                                      <Text style={isFromPerson ? { color: Colors.textTertiary } : { color: Colors.primaryLight }}>
+                                                        (attachment)
+                                                      </Text>
+                                                    )}
+                                                  </Text>
+                                                </View>
+                                                <Text style={styles.msgTimeText}>{fmtChatTime(m.createdAt)}</Text>
+                                              </View>
+                                            </View>
+                                          );
+                                        });
+                                      })()}
+                                    </ScrollView>
                                   </View>
-                                ))}
+                                ) : (
+                                  /* ── Participants List ───────────────── */
+                                  <View>
+                                    {participants.map((person) => {
+                                      const initial = (person.name?.trim?.()[0] ?? '?').toUpperCase();
+                                      return (
+                                        <TouchableOpacity
+                                          key={person.id}
+                                          style={styles.participantRow}
+                                          activeOpacity={0.7}
+                                          onPress={() => {
+                                            setExpandedChatPerson(person.id);
+                                            setPersonChatMessages([]);
+                                            setPersonChatError(null);
+                                            setPersonChatLoading(false);
+                                          }}
+                                        >
+                                          <View style={styles.participantAvatar}>
+                                            <Text style={styles.participantAvatarText}>{initial}</Text>
+                                          </View>
+                                          <View style={styles.participantInfo}>
+                                            <View style={styles.participantTopRow}>
+                                              <Text style={styles.participantName} numberOfLines={1}>{person.name}</Text>
+                                              <Text style={styles.participantTime}>{fmtChatTime(person.lastAt)}</Text>
+                                            </View>
+                                            <View style={styles.participantBottomRow}>
+                                              <Text style={styles.participantLastMsg} numberOfLines={1}>
+                                                {person.lastContent?.trim() || '(attachment)'}
+                                              </Text>
+                                              <View style={styles.participantMsgCount}>
+                                                <Text style={styles.participantMsgCountText}>{person.messageCount}</Text>
+                                              </View>
+                                            </View>
+                                          </View>
+                                          <Ionicons name="chevron-forward" size={14} color={Colors.border} />
+                                        </TouchableOpacity>
+                                      );
+                                    })}
+                                  </View>
+                                )}
                               </View>
                             )}
                           </View>
@@ -549,30 +895,69 @@ export default function CompanyDashboard() {
                   })
                 )}
               </View>
+
+              {/* Show projects scheduled on this date but without chats yet */}
+              {projectsForSelectedDate.length > 0 && Object.keys(allProjectChats).length > 0 && (
+                <View style={[styles.modalSection, { marginTop: Spacing.md }]}>
+                  <View style={styles.sectionHeaderRow}>
+                    <View style={styles.sectionHeaderAccent} />
+                    <Text style={styles.sectionHeaderLabel}>Scheduled Projects (No Chats)</Text>
+                  </View>
+                  {projectsForSelectedDate
+                    .filter((p) => !allProjectChats[p.id] || allProjectChats[p.id].length === 0)
+                    .map((project) => {
+                      const cfg = statusConfig[project.status as keyof typeof statusConfig] ?? statusConfig.draft;
+                      return (
+                        <TouchableOpacity
+                          key={project.id}
+                          style={styles.modalProjectCard}
+                          activeOpacity={0.7}
+                          onPress={() => navigation.navigate('Projects', {
+                            screen: 'ProjectDetail',
+                            params: { projectId: project.id, project }
+                          })}
+                        >
+                          <View style={[styles.projectAccent, { backgroundColor: cfg.dot }]} />
+                          <View style={styles.projectCardInner}>
+                            <Text style={styles.modalProjectTitle}>{project.title}</Text>
+                            {project.productionHouseName && (
+                              <Text style={styles.modalProjectSubtitle}>{project.productionHouseName}</Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                </View>
+              )}
             </ScrollView>
 
             {/* Modal Footer */}
             <View style={styles.modalFooter}>
-              {/* Invoices Issued on This Date Button */}
               <TouchableOpacity
                 style={styles.invoiceButton}
+                activeOpacity={0.7}
                 onPress={() => {
                   if (panelDate?.dateIso) {
                     navigation.navigate('InvoicesList', { issuedOn: panelDate.dateIso });
                   }
                 }}
               >
-                <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+                <Ionicons name="document-text-outline" size={16} color={Colors.primary} />
                 <Text style={styles.invoiceButtonText}>Invoices issued on this date</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity style={styles.newProjectButton} onPress={() => {
-                closePanel();
-                navigation.navigate('Projects', { screen: 'CreateProject' });
-              }}>
-                <Ionicons name="add-circle-outline" size={18} color={Colors.surface} />
-                <Text style={styles.newProjectButtonText}>New Project</Text>
-              </TouchableOpacity>
+              {projectsForSelectedDate.length > 0 && (
+                <TouchableOpacity
+                  style={styles.newProjectButton}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    closePanel();
+                    navigation.navigate('Projects', { screen: 'CreateProject' });
+                  }}
+                >
+                  <Ionicons name="add-circle-outline" size={16} color={Colors.surface} />
+                  <Text style={styles.newProjectButtonText}>New Project</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </View>
@@ -672,33 +1057,27 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.8)',
   },
   calendarSection: {
-    marginBottom: Spacing.xl,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.lg,
   },
   statsGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-    marginBottom: Spacing.xl,
+    gap: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   statCard: {
-    flexBasis: '47%',
-    flexGrow: 1,
+    flex: 1,
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     ...Shadows.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
   },
   statCardLoading: {
-    flexBasis: '47%',
-    flexGrow: 1,
+    flex: 1,
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.lg,
@@ -706,20 +1085,136 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 80,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  statIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   statValue: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 24,
+    fontWeight: '800',
     color: Colors.text,
-    marginTop: Spacing.sm,
+    letterSpacing: -0.5,
   },
   statLabel: {
-    fontSize: 12,
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: 2,
+  },
+  // Quick links
+  quickLinksGrid: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginBottom: Spacing.lg,
+  },
+  quickLinkCard: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.lg,
+    alignItems: 'center',
+    ...Shadows.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  quickLinkIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  quickLinkLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  quickLinkDesc: {
+    fontSize: 11,
     color: Colors.textSecondary,
     marginTop: 2,
   },
+  // Ongoing projects
+  ongoingEmpty: {
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+  },
+  ongoingEmptyText: {
+    fontSize: 13,
+    color: Colors.textTertiary,
+    fontWeight: '600',
+  },
+  ongoingList: {
+    gap: Spacing.sm,
+  },
+  ongoingCard: {
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.md,
+    ...Shadows.sm,
+    borderWidth: 1,
+    borderColor: Colors.border + '99',
+  },
+  ongoingCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  ongoingCardTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flex: 1,
+  },
+  ongoingCardTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.text,
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  ongoingCardSubtitle: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  ongoingCardMeta: {
+    fontSize: 11,
+    color: Colors.textTertiary,
+    marginTop: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ongoingStatusBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ongoingStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
   section: {
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -727,89 +1222,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  seeAll: {
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  sectionTitleIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  seeAll: {
+    fontSize: 13,
+    fontWeight: '700',
     color: Colors.primary,
   },
+  // Remove old unused styles
   loadingCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadius,
     padding: Spacing.xl,
     alignItems: 'center',
     ...Shadows.sm,
-  },
-  emptyCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.borderRadius,
-    padding: Spacing.xl,
-    alignItems: 'center',
-    ...Shadows.sm,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-  },
-  projectCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.borderRadius,
-    padding: Spacing.lg,
-    marginBottom: Spacing.sm,
-    ...Shadows.sm,
-  },
-  projectTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  projectTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.text,
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  statusBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: 6,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  projectMeta: {
-    flexDirection: 'row',
-    gap: Spacing.lg,
-    marginTop: Spacing.sm,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    fontSize: 12,
-    color: Colors.textTertiary,
-  },
-  actionsRow: {
-    marginTop: Spacing.sm,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderRadius: Spacing.borderRadius,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    marginRight: Spacing.sm,
-    gap: Spacing.xs,
-  },
-  actionLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.primary,
   },
   fab: {
     position: 'absolute',
@@ -825,41 +1267,77 @@ const styles = StyleSheet.create({
   // Modal styles
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backgroundColor: Colors.overlay,
     justifyContent: 'flex-end',
   },
   modalContent: {
     backgroundColor: Colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '85%',
+    maxHeight: '90%',
     ...Shadows.lg,
   },
+  // Modal header
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
-  modalHeaderLeft: {
+  modalHeaderContent: {
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  modalHeaderTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  modalDateIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primary + '25',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadows.sm,
+  },
+  modalDateIconMonth: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: Colors.primary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    lineHeight: 11,
+  },
+  modalDateIconDay: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: Colors.text,
+    lineHeight: 22,
+  },
+  modalHeaderTitle: {
     flex: 1,
   },
-  modalDateLabel: {
+  modalWeekday: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.textTertiary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   modalDateTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.text,
-    marginTop: 2,
+    marginTop: 1,
+    letterSpacing: -0.3,
   },
   summaryPills: {
     flexDirection: 'row',
@@ -871,24 +1349,48 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
+    ...Shadows.sm,
   },
   summaryPillText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: Colors.primary,
+    fontWeight: '700',
+    color: Colors.text,
   },
   closeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: Colors.surfaceMuted,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // Section headers
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  sectionHeaderAccent: {
+    width: 4,
+    height: 14,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
+  },
+  sectionHeaderLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.textTertiary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  // Modal scroll/section
   modalScroll: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.lg,
@@ -896,25 +1398,30 @@ const styles = StyleSheet.create({
   modalSection: {
     marginBottom: Spacing.md,
   },
-  modalSectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: Spacing.md,
-  },
+  // Empty state
   emptyModalCard: {
     backgroundColor: Colors.surfaceMuted,
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.xl,
     alignItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+  },
+  emptyModalIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
   },
   emptyModalTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.text,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
   },
   emptyModalSubtitle: {
     fontSize: 13,
@@ -934,17 +1441,22 @@ const styles = StyleSheet.create({
   },
   createProjectButtonText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.surface,
   },
+  // Project card
   modalProjectCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.lg,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Colors.border + 'cc',
     overflow: 'hidden',
+    ...Shadows.sm,
+  },
+  projectCardInner: {
+    padding: Spacing.lg,
+    paddingLeft: Spacing.lg + 4,
   },
   projectAccent: {
     position: 'absolute',
@@ -952,6 +1464,18 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 4,
+  },
+  modalProjectHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.md,
+  },
+  modalProjectTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.text,
+    lineHeight: 20,
   },
   modalProjectSubtitle: {
     fontSize: 12,
@@ -974,11 +1498,20 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     marginRight: 4,
   },
+  modalStatusBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  modalStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  // Project action buttons
   projectActions: {
     flexDirection: 'row',
     gap: Spacing.sm,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.md,
   },
   projectActionButton: {
     flex: 1,
@@ -987,124 +1520,267 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.xs,
     paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.primaryLight,
     borderRadius: Spacing.borderRadius,
     borderWidth: 1,
     borderColor: Colors.primary + '30',
   },
   projectActionButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  modalProjectHeader: {
-    marginBottom: Spacing.md,
-  },
-  modalProjectInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  modalProjectTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.text,
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  modalStatusBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: 6,
-  },
-  modalStatusText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  chatToggleButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Spacing.borderRadius,
-    marginBottom: Spacing.md,
-  },
-  chatToggleButtonActive: {
-    backgroundColor: Colors.primary,
-  },
-  chatToggleText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  chatToggleTextActive: {
-    color: Colors.surface,
-  },
+  // Chat section
   chatSection: {
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
-    paddingTop: Spacing.md,
   },
-  chatLoading: {
-    alignItems: 'center',
-    paddingVertical: Spacing.lg,
-  },
-  chatLoadingText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-  },
-  chatError: {
+  chatProjectHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.surfaceMuted + '80',
+  },
+  chatProjectHeaderActive: {
+    backgroundColor: Colors.primaryLight,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  chatProjectIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chatProjectTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  chatProjectMeta: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  chatChevronRotated: {
+    transform: [{ rotate: '90deg' }],
+  },
+  chatBody: {
+    backgroundColor: Colors.surface,
+  },
+  // Person header
+  personHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+    backgroundColor: Colors.surfaceMuted + '80',
+  },
+  personBackBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  personAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  personAvatarText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.surface,
+  },
+  personName: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  personMeta: {
+    fontSize: 10,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  personOpenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+  },
+  personOpenText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Colors.surface,
+  },
+  // Person messages
+  personMessages: {
+    maxHeight: 280,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.background,
+  },
+  personMsgLoading: {
+    paddingVertical: Spacing.lg,
+    alignItems: 'center',
+  },
+  personMsgError: {
+    backgroundColor: Colors.error + '0D',
+    borderColor: Colors.error + '33',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
-  chatErrorText: {
-    fontSize: 13,
+  personMsgErrorText: {
+    fontSize: 11,
     color: Colors.error,
-  },
-  chatEmpty: {
-    alignItems: 'center',
-    paddingVertical: Spacing.lg,
-  },
-  chatEmptyText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-  },
-  chatMessages: {
-    gap: Spacing.sm,
-  },
-  chatMessage: {
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.borderRadius,
-    padding: Spacing.md,
-  },
-  chatMessageHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  chatSenderName: {
-    fontSize: 13,
     fontWeight: '600',
-    color: Colors.text,
   },
-  chatTime: {
+  personMsgEmpty: {
     fontSize: 11,
     color: Colors.textTertiary,
+    textAlign: 'center',
+    paddingVertical: Spacing.xl,
   },
-  chatContent: {
-    fontSize: 13,
+  msgDateDivider: {
+    alignItems: 'center',
+    marginVertical: Spacing.sm,
+  },
+  msgDateDividerText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    ...Shadows.sm,
+  },
+  msgBubbleWrapper: {
+    maxWidth: '85%',
+    marginBottom: Spacing.sm,
+  },
+  msgBubble: {
+    borderRadius: 16,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    ...Shadows.sm,
+  },
+  msgBubbleIncoming: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderTopLeftRadius: 4,
+  },
+  msgBubbleOutgoing: {
+    backgroundColor: Colors.primary,
+    borderTopRightRadius: 4,
+  },
+  msgBubbleText: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '500',
+  },
+  msgTimeText: {
+    fontSize: 9,
+    color: Colors.textTertiary,
+    fontWeight: '600',
+    marginTop: 2,
+    paddingHorizontal: Spacing.xs,
+  },
+  // Participants list
+  participantRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  participantAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  participantAvatarText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.surface,
+  },
+  participantInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  participantTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  participantName: {
+    fontSize: 12,
+    fontWeight: '800',
     color: Colors.text,
-    lineHeight: 18,
+    flex: 1,
   },
+  participantTime: {
+    fontSize: 10,
+    color: Colors.textTertiary,
+    fontWeight: '600',
+    flexShrink: 0,
+  },
+  participantBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    marginTop: 2,
+  },
+  participantLastMsg: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    flex: 1,
+    lineHeight: 16,
+  },
+  participantMsgCount: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    flexShrink: 0,
+  },
+  participantMsgCountText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  // Modal footer
   modalFooter: {
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.lg,
@@ -1127,7 +1803,7 @@ const styles = StyleSheet.create({
   },
   invoiceButtonText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.primary,
   },
   newProjectButton: {
@@ -1142,7 +1818,7 @@ const styles = StyleSheet.create({
   },
   newProjectButtonText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.surface,
   },
 });

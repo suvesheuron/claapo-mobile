@@ -57,7 +57,7 @@ export default function SearchScreen({ navigation }: any) {
 
   // Project chat modal state
   const [projectChatModalVisible, setProjectChatModalVisible] = useState(false);
-  const [projectChatTargetUser, setProjectChatTargetUser] = useState<{ userId: string; displayName: string } | null>(null);
+  const [projectChatTargetUser, setProjectChatTargetUser] = useState<{ userId: string; displayName: string; user?: User } | null>(null);
 
   const navigationHook = useNavigation<any>();
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -293,7 +293,7 @@ export default function SearchScreen({ navigation }: any) {
 
   const handleOpenProjectChat = useCallback((user: User) => {
     const displayName = getName(user);
-    setProjectChatTargetUser({ userId: user.id, displayName });
+    setProjectChatTargetUser({ userId: user.id, displayName, user });
     setProjectChatModalVisible(true);
   }, []);
 
@@ -303,6 +303,8 @@ export default function SearchScreen({ navigation }: any) {
     navigation.navigate('ChatScreen', {
       userId: projectChatTargetUser.userId,
       displayName: projectChatTargetUser.displayName,
+      role: projectChatTargetUser.user?.role,
+      companyName: projectChatTargetUser.user?.individualProfile?.displayName ?? projectChatTargetUser.user?.vendorProfile?.companyName,
       projectId,
     });
     setProjectChatTargetUser(null);

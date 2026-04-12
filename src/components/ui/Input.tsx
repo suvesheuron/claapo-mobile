@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   KeyboardTypeOptions,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
@@ -25,6 +27,8 @@ interface InputProps {
   multiline?: boolean;
   editable?: boolean;
   maxLength?: number;
+  required?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
 }
 
 const Input: React.FC<InputProps> = ({
@@ -42,6 +46,8 @@ const Input: React.FC<InputProps> = ({
   multiline = false,
   editable = true,
   maxLength,
+  required = false,
+  containerStyle,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -49,8 +55,13 @@ const Input: React.FC<InputProps> = ({
   const isSecure = secureTextEntry && !isPasswordVisible;
 
   return (
-    <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+    <View style={[styles.container, containerStyle]}>
+      {label && (
+        <Text style={styles.label}>
+          {label}
+          {required && <Text style={styles.requiredAsterisk}> *</Text>}
+        </Text>
+      )}
       <View
         style={[
           styles.inputContainer,
@@ -126,6 +137,9 @@ const styles = StyleSheet.create({
     ...Typography.captionBold,
     color: Colors.text,
     marginBottom: Spacing.sm,
+  },
+  requiredAsterisk: {
+    color: Colors.error,
   },
   inputContainer: {
     flexDirection: 'row',

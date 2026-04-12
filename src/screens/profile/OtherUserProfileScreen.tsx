@@ -399,6 +399,8 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
                   userId,
                   displayName: name,
                   avatarUrl: avatarSrc,
+                  role: user?.role,
+                  companyName: user?.individualProfile?.displayName ?? user?.vendorProfile?.companyName ?? user?.companyProfile?.companyName,
                 },
               })
             }

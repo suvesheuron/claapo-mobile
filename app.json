@@ -30,7 +30,7 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiBaseUrl": "https://claapo-backend.onrender.com/v1",
+      "apiBaseUrl": "http://192.168.31.142:3000/v1",
       "eas": {
         "projectId": "a1a78327-99f4-4c15-a413-9fb73433e77b"
       }

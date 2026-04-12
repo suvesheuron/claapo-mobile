@@ -98,6 +98,8 @@ const ConversationsListScreen: React.FC = () => {
       userId: conv.otherUser.id,
       displayName: conv.otherUser.displayName,
       avatarUrl: conv.otherUser.avatarUrl,
+      role: conv.otherUser.role,
+      companyName: conv.otherUser.companyName,
       projectId: conv.project?.id,
       projectTitle: conv.project?.title,
     });
@@ -119,6 +121,19 @@ const ConversationsListScreen: React.FC = () => {
     const isUnread = item.unreadCount > 0;
     const preview = getPreview(item);
 
+    // Get role badge text
+    const getRoleBadge = () => {
+      const role = item.otherUser.role;
+      if (!role) return null;
+      if (role === 'individual') return 'Crew';
+      if (role === 'vendor') return 'Vendor';
+      if (role === 'company') return 'Company';
+      return role.charAt(0).toUpperCase() + role.slice(1);
+    };
+
+    const roleBadge = getRoleBadge();
+    const companyName = item.otherUser.companyName;
+
     return (
       <TouchableOpacity
         style={styles.conversationItem}
@@ -133,15 +148,22 @@ const ConversationsListScreen: React.FC = () => {
 
         <View style={styles.conversationContent}>
           <View style={styles.conversationRow}>
-            <Text
-              style={[
-                styles.displayName,
-                isUnread && styles.displayNameUnread,
-              ]}
-              numberOfLines={1}
-            >
-              {item.otherUser.displayName}
-            </Text>
+            <View style={styles.nameRow}>
+              <Text
+                style={[
+                  styles.displayName,
+                  isUnread && styles.displayNameUnread,
+                ]}
+                numberOfLines={1}
+              >
+                {item.otherUser.displayName}
+              </Text>
+              {roleBadge && (
+                <View style={[styles.roleBadge, styles.roleBadgeIndividual]}>
+                  <Text style={styles.roleBadgeText}>{roleBadge}</Text>
+                </View>
+              )}
+            </View>
             <Text
               style={[
                 styles.timestamp,
@@ -154,6 +176,11 @@ const ConversationsListScreen: React.FC = () => {
           {item.project?.title && (
             <Text style={styles.projectName} numberOfLines={1}>
               {item.project.title}
+            </Text>
+          )}
+          {companyName && !item.project?.title && (
+            <Text style={styles.companyName} numberOfLines={1}>
+              {companyName}
             </Text>
           )}
           <View style={styles.conversationRow}>
@@ -407,6 +434,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
   displayName: {
     ...Typography.body,
     fontWeight: '500',
@@ -431,6 +464,27 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 2,
     fontWeight: '500',
+  },
+  companyName: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginTop: 2,
+    marginBottom: 2,
+    fontWeight: '500',
+  },
+  roleBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginLeft: Spacing.xs,
+  },
+  roleBadgeIndividual: {
+    backgroundColor: Colors.primaryLight,
+  },
+  roleBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   messagePreview: {
     ...Typography.caption,

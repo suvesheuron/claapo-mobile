@@ -207,8 +207,16 @@ export default function IndividualDashboard() {
     navigation.navigate('Bookings', { screen: 'BookingDetail', params: { bookingId: booking.id, requestCancel: true } });
   };
 
-  const handleOpenChat = (userId: string, userName: string) => {
-    navigation.navigate('Chat', { screen: 'ChatScreen', params: { userId, userName } });
+  const handleOpenChat = (userId: string, userName: string, role?: string, companyName?: string) => {
+    navigation.navigate('Chat', {
+      screen: 'ChatScreen',
+      params: {
+        userId,
+        displayName: userName,
+        role,
+        companyName,
+      },
+    });
   };
 
   const handleViewInvoice = (invoiceId: string) => {

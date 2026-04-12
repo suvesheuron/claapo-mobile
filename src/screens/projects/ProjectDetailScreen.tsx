@@ -8,13 +8,15 @@ import {
   RefreshControl,
   Alert,
   StyleSheet,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { Project } from '../../types/models';
-import { getProjectDetail } from '../../api/endpoints/projects';
+import { getProjectDetail, deleteProject } from '../../api/endpoints/projects';
+import { api } from '../../api/client';
 import { formatPaise } from '../../utils/currency';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -54,6 +56,20 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const [lockingAll, setLockingAll] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Edit / Delete / Activate / Complete
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [activatingProject, setActivatingProject] = useState(false);
+  const [showActivateModal, setShowActivateModal] = useState(false);
+  const [completingProject, setCompletingProject] = useState(false);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [completeError, setCompleteError] = useState<string | null>(null);
+
+  const canDeleteProject = project && (project.status === 'draft' || project.status === 'cancelled');
+  const canActivateProject = project && (project.status === 'draft' || project.status === 'cancelled');
+  const allLocked = outgoingBookings.length > 0 && outgoingBookings.every((b) => b.status === 'locked');
+  const canCompleteProject = project && (project.status === 'active' || project.status === 'open') && allLocked;
 
   const fetchProject = useCallback(async () => {
     if (!projectId) return;
@@ -167,9 +183,6 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const vendorBookings = outgoingBookings.filter(
     (b) => b.target?.role === 'vendor',
   );
-  const allLocked =
-    outgoingBookings.length > 0 &&
-    outgoingBookings.every((b) => b.status === 'locked');
 
   const getMemberName = (b: BookingRequest) =>
     b.target?.individualProfile?.displayName ??
@@ -252,15 +265,100 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  const handleEditProject = () => {
+    if (!project) return;
+    navigation.navigate('CreateProject', { project });
+  };
+
+  const handleDeleteProject = async () => {
+    if (!project || !projectId) return;
+    setDeletingProject(true);
+    try {
+      await deleteProject(projectId);
+      setShowDeleteModal(false);
+      Alert.alert('Success', 'Project deleted successfully.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message ?? 'Failed to delete project.');
+    } finally {
+      setDeletingProject(false);
+    }
+  };
+
+  const handleActivateProject = async () => {
+    if (!project || !projectId) return;
+    setActivatingProject(true);
+    try {
+      await api.patch(`/projects/${projectId}`, { status: 'open' });
+      setShowActivateModal(false);
+      await fetchProject();
+      Alert.alert('Success', 'Project activated successfully.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message ?? 'Failed to activate project.');
+    } finally {
+      setActivatingProject(false);
+    }
+  };
+
+  const handleCompleteProject = async () => {
+    if (!project || !projectId) return;
+    setCompleteError(null);
+    setCompletingProject(true);
+    try {
+      await api.patch(`/projects/${projectId}`, { status: 'completed' });
+      setShowCompleteModal(false);
+      await fetchProject();
+      Alert.alert('Success', 'Project marked as completed!', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (e: any) {
+      const msg = e?.message ?? 'Could not complete project.';
+      setCompleteError(msg);
+    } finally {
+      setCompletingProject(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header with back button */}
+      {/* Header with back button, title, and actions */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Project Details</Text>
-        <View style={{ width: 24 }} />
+        <View style={styles.headerActions}>
+          {userRole === 'company' && (
+            <>
+              <TouchableOpacity
+                onPress={handleEditProject}
+                activeOpacity={0.7}
+                style={styles.headerActionBtn}
+              >
+                <Ionicons name="create-outline" size={20} color={Colors.primary} />
+              </TouchableOpacity>
+              {canDeleteProject && (
+                <TouchableOpacity
+                  onPress={() => setShowDeleteModal(true)}
+                  activeOpacity={0.7}
+                  style={styles.headerActionBtn}
+                >
+                  <Ionicons name="trash-outline" size={20} color={Colors.error} />
+                </TouchableOpacity>
+              )}
+              {canActivateProject && (
+                <TouchableOpacity
+                  onPress={() => setShowActivateModal(true)}
+                  activeOpacity={0.7}
+                  style={styles.headerActionBtn}
+                >
+                  <Ionicons name="play-outline" size={20} color={Colors.success} />
+                </TouchableOpacity>
+              )}
+            </>
+          )}
+        </View>
       </View>
 
       <ScrollView
@@ -304,6 +402,29 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
           ) : null}
         </Card>
+
+        {/* Complete Project Banner */}
+        {userRole === 'company' && canCompleteProject && (
+          <View style={styles.completeBanner}>
+            <View style={styles.completeBannerIcon}>
+              <Ionicons name="checkmark-circle" size={24} color="#D97706" />
+            </View>
+            <View style={styles.completeBannerContent}>
+              <Text style={styles.completeBannerTitle}>Ready to complete this project?</Text>
+              <Text style={styles.completeBannerSubtitle}>
+                All bookings are locked. Marking as complete will finalize the project and move it to Past Projects.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.completeButton}
+              onPress={() => setShowCompleteModal(true)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="checkmark-circle" size={16} color={Colors.surface} />
+              <Text style={styles.completeButtonText}>Mark as Complete</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Details */}
         <Card style={styles.section}>
@@ -456,6 +577,8 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                 userId: b.target?.id,
                                 displayName: getMemberName(b),
                                 avatarUrl: getMemberAvatar(b),
+                                role: b.target?.role,
+                                companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
                               },
                             })
                           }
@@ -586,6 +709,8 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                 userId: b.target?.id,
                                 displayName: getMemberName(b),
                                 avatarUrl: getMemberAvatar(b),
+                                role: b.target?.role,
+                                companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
                               },
                             })
                           }
@@ -652,6 +777,151 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             </Card>
           </View>
         ) : null}
+
+        {/* Delete Confirmation Modal */}
+        <Modal
+          visible={showDeleteModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowDeleteModal(false)}
+        >
+          <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={() => setShowDeleteModal(false)}
+          >
+            <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.modalCard}>
+                <View style={styles.modalIconRow}>
+                  <View style={styles.modalIconCircle}>
+                    <Ionicons name="trash-outline" size={24} color={Colors.error} />
+                  </View>
+                  <Text style={styles.modalTitle}>Delete project permanently?</Text>
+                  <Text style={styles.modalDesc}>
+                    This action cannot be undone. All bookings, crew assignments, and data associated with this project will be removed.
+                  </Text>
+                </View>
+                <View style={styles.modalActions}>
+                  <Button
+                    title="Keep Project"
+                    onPress={() => setShowDeleteModal(false)}
+                    variant="outline"
+                    fullWidth
+                    disabled={deletingProject}
+                  />
+                  <Button
+                    title={deletingProject ? 'Deleting...' : 'Delete Project'}
+                    onPress={handleDeleteProject}
+                    variant="danger"
+                    fullWidth
+                    loading={deletingProject}
+                    style={{ marginTop: Spacing.sm }}
+                  />
+                </View>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
+        {/* Activate Confirmation Modal */}
+        <Modal
+          visible={showActivateModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowActivateModal(false)}
+        >
+          <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={() => setShowActivateModal(false)}
+          >
+            <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.modalCard}>
+                <View style={styles.modalIconRow}>
+                  <View style={[styles.modalIconCircle, { backgroundColor: Colors.successLight }]}>
+                    <Ionicons name="play" size={24} color={Colors.success} />
+                  </View>
+                  <Text style={styles.modalTitle}>Activate this project?</Text>
+                  <Text style={styles.modalDesc}>
+                    This will set the project status to "open" and make it visible for crew and vendor bookings.
+                  </Text>
+                </View>
+                <View style={styles.modalActions}>
+                  <Button
+                    title="Cancel"
+                    onPress={() => setShowActivateModal(false)}
+                    variant="outline"
+                    fullWidth
+                    disabled={activatingProject}
+                  />
+                  <Button
+                    title={activatingProject ? 'Activating...' : 'Activate Project'}
+                    onPress={handleActivateProject}
+                    variant="primary"
+                    fullWidth
+                    loading={activatingProject}
+                    style={{ marginTop: Spacing.sm }}
+                  />
+                </View>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
+        {/* Complete Project Confirmation Modal */}
+        <Modal
+          visible={showCompleteModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowCompleteModal(false)}
+        >
+          <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={() => setShowCompleteModal(false)}
+          >
+            <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.modalCard}>
+                <View style={styles.modalIconRow}>
+                  <View style={[styles.modalIconCircle, { backgroundColor: '#FEF3C7' }]}>
+                    <Ionicons name="checkmark-circle" size={24} color="#D97706" />
+                  </View>
+                  <Text style={styles.modalTitle}>Complete project?</Text>
+                  <Text style={styles.modalDesc}>
+                    {project?.title ? `"${project.title}"` : 'This project'} will be marked as completed. All booked crew and vendors will be notified, and the project will move to your Past Projects.
+                  </Text>
+                  <Text style={styles.modalNote}>
+                    Invoices can still be created and managed after completion.
+                  </Text>
+                </View>
+                {completeError && (
+                  <View style={styles.modalErrorBox}>
+                    <Ionicons name="alert-circle" size={14} color={Colors.error} />
+                    <Text style={styles.modalErrorText}>{completeError}</Text>
+                  </View>
+                )}
+                <View style={styles.modalActions}>
+                  <Button
+                    title="Cancel"
+                    onPress={() => setShowCompleteModal(false)}
+                    variant="outline"
+                    fullWidth
+                    disabled={completingProject}
+                  />
+                  <Button
+                    title={completingProject ? 'Completing...' : 'Mark as Complete'}
+                    onPress={handleCompleteProject}
+                    variant="primary"
+                    fullWidth
+                    loading={completingProject}
+                    icon="checkmark-circle-outline"
+                    style={{ marginTop: Spacing.sm, backgroundColor: '#D97706' }}
+                  />
+                </View>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
       </ScrollView>
     </SafeAreaView>
   );
@@ -860,6 +1130,138 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     marginBottom: Spacing.md,
+  },
+
+  // Header actions
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  headerActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Spacing.borderRadius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Modals
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xxl,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    ...Shadows.lg,
+  },
+  modalIconRow: {
+    alignItems: 'center',
+    marginBottom: Spacing.lg,
+  },
+  modalIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.errorLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  modalDesc: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  modalNote: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
+    fontStyle: 'italic',
+  },
+  modalErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.sm,
+    marginBottom: Spacing.md,
+    gap: Spacing.xs,
+  },
+  modalErrorText: {
+    ...Typography.small,
+    color: '#B91C1C',
+    flex: 1,
+  },
+  modalActions: {
+    marginTop: Spacing.md,
+  },
+
+  // Complete Project Banner
+  completeBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
+  completeBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  completeBannerContent: {
+    flex: 1,
+  },
+  completeBannerTitle: {
+    ...Typography.bodyBold,
+    color: '#78350F',
+    marginBottom: 4,
+  },
+  completeBannerSubtitle: {
+    ...Typography.small,
+    color: '#92400E',
+    lineHeight: 18,
+  },
+  completeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#D97706',
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+    flexShrink: 0,
+  },
+  completeButtonText: {
+    ...Typography.captionBold,
+    color: Colors.surface,
+    fontSize: 12,
   },
 });
 

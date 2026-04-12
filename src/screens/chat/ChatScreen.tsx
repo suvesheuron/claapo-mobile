@@ -42,6 +42,8 @@ type ChatRouteParams = {
     userId: string;
     displayName: string;
     avatarUrl?: string | null;
+    role?: string;
+    companyName?: string;
   };
 };
 
@@ -66,6 +68,8 @@ const ChatScreen: React.FC = () => {
   const userId = params?.userId;
   const displayName = params?.displayName ?? 'Unknown';
   const avatarUrl = params?.avatarUrl;
+  const userRole = params?.role;
+  const companyName = params?.companyName;
 
   if (!userId) {
     if (navigation.canGoBack()) navigation.goBack();
@@ -84,6 +88,8 @@ const ChatScreen: React.FC = () => {
   const [forwardModalVisible, setForwardModalVisible] = useState(false);
   const [forwardMessageId, setForwardMessageId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(false);
+  const [displayRole, setDisplayRole] = useState<string | null>(userRole ?? null);
+  const [displayCompanyName, setDisplayCompanyName] = useState<string | null>(companyName ?? null);
 
   const flatListRef = useRef<FlatList>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -98,6 +104,15 @@ const ChatScreen: React.FC = () => {
         setData(result);
         setMessages(result.messages);
         setIsOnline(result.otherUser.isOnline ?? false);
+
+        // Extract role and company info from API response
+        const otherUser = (result as any).otherUser ?? {};
+        if (!displayRole && otherUser.role) {
+          setDisplayRole(otherUser.role);
+        }
+        if (!displayCompanyName && otherUser.companyName) {
+          setDisplayCompanyName(otherUser.companyName);
+        }
 
         // Mark as read
         if (result.conversation?.id) {
@@ -584,10 +599,22 @@ const ChatScreen: React.FC = () => {
             />
 
             <View style={styles.headerInfo}>
-              <Text style={styles.headerName} numberOfLines={1}>
-                {displayName}
-              </Text>
+              <View style={styles.headerNameRow}>
+                <Text style={styles.headerName} numberOfLines={1}>
+                  {displayName}
+                </Text>
+                {displayRole && (
+                  <View style={[styles.headerRoleBadge, styles.headerRoleBadgeIndividual]}>
+                    <Text style={styles.headerRoleBadgeText}>
+                      {displayRole === 'individual' ? 'Crew' : displayRole === 'vendor' ? 'Vendor' : displayRole === 'company' ? 'Company' : displayRole}
+                    </Text>
+                  </View>
+                )}
+              </View>
               <Text style={styles.headerStatus}>
+                {displayCompanyName && (
+                  <>{displayCompanyName} · </>
+                )}
                 {isOnline ? 'Online' : 'Offline'}
               </Text>
             </View>
@@ -793,13 +820,33 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.sm,
   },
+  headerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   headerName: {
     ...Typography.bodyBold,
     color: Colors.surface,  // White text on blue background
+    flex: 1,
+  },
+  headerRoleBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginLeft: Spacing.xs,
+  },
+  headerRoleBadgeIndividual: {
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  headerRoleBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: Colors.surface,
   },
   headerStatus: {
     ...Typography.small,
     color: 'rgba(255, 255, 255, 0.8)',  // Semi-transparent white
+    marginTop: 2,
   },
   headerActions: {
     flexDirection: 'row',

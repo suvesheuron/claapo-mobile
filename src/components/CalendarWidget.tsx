@@ -19,18 +19,39 @@ import { useAuthStore } from '../stores/authStore';
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CALENDAR_PADDING = 16;
 const CELL_GAP = 4;
-const CELL_SIZE = Math.floor(
+const CELL_WIDTH = Math.floor(
   (SCREEN_WIDTH - CALENDAR_PADDING * 2 - CELL_GAP * 6) / 7,
 );
+const CELL_HEIGHT = 54; // Match web UI min-h-[54px]
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-// ─── Color map for slot statuses - ONLY FOUR COLORS ──────────────────────────
-// Green=Available, Yellow=Ongoing, Blue=Completed, Red=Unavailable
+// Project status colors - matching web UI exactly
+const PROJECT_STATUS_COLORS: Record<string, { bg: string; border: string; text: string; dot: string; label: string }> = {
+  draft:     { bg: '#F3F4F6', border: '#E5E7EB', text: '#6B7280', dot: '#9CA3AF', label: 'Draft' },
+  open:      { bg: '#DCFCE7', border: '#86EFAC', text: '#15803D', dot: '#16A34A', label: 'Open' },
+  active:    { bg: '#FCD34D', border: '#D97706', text: '#78350F', dot: '#D97706', label: 'Ongoing' },
+  in_progress: { bg: '#FCD34D', border: '#D97706', text: '#78350F', dot: '#D97706', label: 'Ongoing' },
+  completed: { bg: '#60A5FA', border: '#1D4ED8', text: '#0F1F4D', dot: '#1D4ED8', label: 'Completed' },
+  cancelled: { bg: '#FCA5A5', border: '#DC2626', text: '#7F1D1D', dot: '#DC2626', label: 'Cancelled' },
+};
 
+// Priority order for calendar display: active > open > draft > completed > cancelled
+const STATUS_PRIORITY: Record<string, number> = { active: 0, open: 1, draft: 2, in_progress: 3, completed: 4, cancelled: 5 };
+
+// Unique legend items (deduplicated by label)
+const UNIQUE_STATUS_LEGEND = [
+  { key: 'draft', ...PROJECT_STATUS_COLORS.draft },
+  { key: 'open', ...PROJECT_STATUS_COLORS.open },
+  { key: 'active', ...PROJECT_STATUS_COLORS.active },
+  { key: 'completed', ...PROJECT_STATUS_COLORS.completed },
+  { key: 'cancelled', ...PROJECT_STATUS_COLORS.cancelled },
+];
+
+// Color map for slot statuses - ONLY FOUR COLORS (for individual/vendor)
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   available: { bg: '#D1FAE5', text: '#065F46' },      // Green
   ongoing: { bg: '#FEF3C7', text: '#92400E' },        // Yellow (darker shade)
@@ -169,6 +190,45 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
     return map;
   }, [projects]);
 
+  // Build day-to-projects map like web UI
+  const dayProjectsMap = useMemo(() => {
+    const map: Record<string, Project[]> = {};
+    
+    projects.forEach((project) => {
+      // Use shootDates if available, otherwise fall back to startDate-endDate range
+      if (project.shootDates && project.shootDates.length > 0) {
+        for (const shootDateStr of project.shootDates) {
+          const shootDate = new Date(shootDateStr);
+          if (shootDate.getFullYear() === year && shootDate.getMonth() === month) {
+            const day = shootDate.getDate();
+            const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            if (!map[key]) map[key] = [];
+            map[key].push(project);
+          }
+        }
+      } else if (project.startDate && project.endDate) {
+        // Fallback: use entire project timeline
+        const start = new Date(project.startDate);
+        const end = new Date(project.endDate);
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+          if (d.getFullYear() === year && d.getMonth() === month) {
+            const day = d.getDate();
+            const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            if (!map[key]) map[key] = [];
+            map[key].push(project);
+          }
+        }
+      }
+    });
+
+    // Sort each day's projects by priority (active first, cancelled last)
+    for (const day in map) {
+      map[day].sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9));
+    }
+
+    return map;
+  }, [projects, year, month]);
+
   const goToPreviousMonth = () => {
     if (month === 0) {
       setMonth(11);
@@ -215,15 +275,47 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
       const slot = slotMap[dateStr];
       const activityCount = projectActivityMap[dateStr] ?? 0;
       const isTodayDate = isToday(year, month, day);
-      
-      // Map to exactly FOUR colors - no defaults, no extras
-      const mappedStatus = slot ? mapStatusToColor(slot.status) : 'available';
-      const colorConfig = STATUS_COLORS[mappedStatus];
-      
-      // Make unavailable (Red) dates clickable for individual/vendor
-      // They need to see block notes and unblock dates
-      const isUnavailable = mappedStatus === 'unavailable';
-      const isClickable = !!onDatePress;  // Always clickable if handler exists
+      const dayProjects = dayProjectsMap[dateStr] || [];
+      // Primary project is the highest-priority non-cancelled project; fall back to first
+      const primaryProject = dayProjects.find(p => p.status !== 'cancelled') ?? dayProjects[0] ?? null;
+      const primaryProjectConfig = primaryProject ? PROJECT_STATUS_COLORS[primaryProject.status] ?? PROJECT_STATUS_COLORS.draft : null;
+      const hasMultiple = dayProjects.length > 1;
+
+      // For company users: use project status colors
+      // For individual/vendor users: show availability slot colors
+      let cellBgStyle = {};
+      let textStyle = {};
+      let projectTitleStyle = {};
+      let isClickable = false;
+
+      if (isCompany) {
+        // Company view: dates with projects get status-based colors
+        if (primaryProjectConfig) {
+          cellBgStyle = { 
+            backgroundColor: primaryProjectConfig.bg,
+            borderColor: primaryProjectConfig.border,
+            borderWidth: 1,
+          };
+          textStyle = { color: primaryProjectConfig.text, fontWeight: '700' as const };
+          projectTitleStyle = { color: primaryProjectConfig.text, opacity: 0.8 };
+          isClickable = true;
+        } else {
+          cellBgStyle = { 
+            backgroundColor: Colors.surface,
+            borderColor: '#E5E7EB',
+            borderWidth: 1,
+          };
+          textStyle = { color: Colors.text };
+          isClickable = true;
+        }
+      } else {
+        // Individual/vendor: use availability slot colors
+        const mappedStatus = slot ? mapStatusToColor(slot.status) : 'available';
+        const colorConfig = STATUS_COLORS[mappedStatus];
+        cellBgStyle = { backgroundColor: colorConfig.bg };
+        textStyle = { color: colorConfig.text };
+        isClickable = true;
+      }
 
       return (
         <TouchableOpacity
@@ -231,12 +323,10 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
           style={[
             styles.dayCell,
             idx % 7 === 6 && styles.lastColCell,
-            { backgroundColor: colorConfig.bg },
+            cellBgStyle,
             isTodayDate && styles.todayCell,
-            isCompany && activityCount > 0 && styles.hasProjectCell,
-            isUnavailable && styles.unavailableCell,
           ]}
-          onPress={() => onDatePress?.(dateStr)}
+          onPress={() => isClickable && onDatePress?.(dateStr)}
           disabled={!isClickable}
           activeOpacity={isClickable ? 0.6 : 1}
           accessibilityState={{ disabled: !isClickable }}
@@ -244,21 +334,32 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
           <Text
             style={[
               styles.dayText,
-              { color: colorConfig.text },
+              textStyle,
               isTodayDate && styles.todayDayText,
-              isCompany && activityCount > 0 && styles.projectDayText,
-              isUnavailable && styles.unavailableText,
             ]}
           >
             {day}
           </Text>
-          {slot && !isCompany && (
+          {isCompany && primaryProject && (
+            <Text 
+              style={[styles.projectTitleText, projectTitleStyle]} 
+              numberOfLines={1}
+            >
+              {primaryProject.title}
+            </Text>
+          )}
+          {!isCompany && slot && (
             <View
-              style={[styles.statusDot, { backgroundColor: colorConfig.text }]}
+              style={[styles.statusDot, { backgroundColor: (textStyle as any).color || Colors.text }]}
             />
           )}
-          {isCompany && activityCount > 1 && (
-            <Text style={styles.projectCountBadge}>{activityCount}</Text>
+          {isCompany && hasMultiple && (
+            <View style={styles.multipleProjectsBadge}>
+              <Text style={styles.multipleProjectsBadgeText}>{dayProjects.length}</Text>
+            </View>
+          )}
+          {isTodayDate && !primaryProjectConfig && isCompany && (
+            <View style={styles.todayIndicator} />
           )}
         </TouchableOpacity>
       );
@@ -270,24 +371,20 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>{isCompany ? 'Project Schedule' : 'Schedule'}</Text>
-          <Text style={styles.subtitle}>
-            {MONTH_NAMES[month]} {year}
-          </Text>
+          <View style={styles.headerIconContainer}>
+            <Ionicons name="folder-outline" size={12} color={Colors.primary} />
+          </View>
         </View>
         <View style={styles.headerRight}>
-          <TouchableOpacity onPress={goToToday} style={styles.todayButton}>
-            <Ionicons name="today-outline" size={16} color={Colors.primary} />
-            <Text style={styles.todayButtonText}>Today</Text>
+          <TouchableOpacity onPress={goToPreviousMonth} style={styles.navButton}>
+            <Ionicons name="chevron-back" size={14} color={Colors.textSecondary} />
           </TouchableOpacity>
-          <View style={styles.navButtons}>
-            <TouchableOpacity onPress={goToPreviousMonth} style={styles.navButton}>
-              <Ionicons name="chevron-back" size={16} color={Colors.text} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={goToNextMonth} style={styles.navButton}>
-              <Ionicons name="chevron-forward" size={16} color={Colors.text} />
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.monthYearText}>
+            {MONTH_NAMES[month]} {year}
+          </Text>
+          <TouchableOpacity onPress={goToNextMonth} style={styles.navButton}>
+            <Ionicons name="chevron-forward" size={14} color={Colors.textSecondary} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -325,13 +422,12 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
           <View style={styles.legend}>
             {isCompany ? (
               <>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, styles.projectLegendDot]} />
-                  <Text style={styles.legendText}>Project activity</Text>
-                </View>
-                <View style={styles.legendItem}>
-                  <Text style={styles.legendText}>Number shows overlapping activities</Text>
-                </View>
+                {UNIQUE_STATUS_LEGEND.map((item) => (
+                  <View key={item.key} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: item.dot }]} />
+                    <Text style={styles.legendText}>{item.label}</Text>
+                  </View>
+                ))}
               </>
             ) : (
               <>
@@ -355,12 +451,12 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
             )}
           </View>
 
-          {/* View Full Schedule Button */}
-          {onPressViewSchedule && (
+          {/* View Full Schedule Button - only for non-company users */}
+          {!isCompany && onPressViewSchedule && (
             <TouchableOpacity style={styles.viewAllButton} onPress={onPressViewSchedule}>
               <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               <Text style={styles.viewAllButtonText}>
-                {isCompany ? 'View Project Schedule' : 'View Full Schedule'}
+                View Full Schedule
               </Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
             </TouchableOpacity>
@@ -374,12 +470,14 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.surface,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.md,
+    borderRadius: 24, // Match web UI rounded-3xl
+    padding: Spacing.lg, // Match web UI p-6
     ...Shadows.sm,
     // Ensure container doesn't overflow
     width: SCREEN_WIDTH - Spacing.screenPadding * 2,
     alignSelf: 'center',
+    borderWidth: 1,
+    borderColor: '#F3F4F6', // Match web UI border-neutral-100
   },
   header: {
     flexDirection: 'row',
@@ -388,7 +486,17 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   headerLeft: {
-    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  headerIconContainer: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerRight: {
     flexDirection: 'row',
@@ -396,16 +504,17 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   title: {
-    ...Typography.captionBold,
-    color: Colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontSize: 11,
-  },
-  subtitle: {
     ...Typography.h3,
     color: Colors.text,
-    marginTop: 2,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  monthYearText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
+    minWidth: 100,
+    textAlign: 'center',
   },
   todayButton: {
     flexDirection: 'row',
@@ -444,11 +553,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     marginBottom: Spacing.xs,
-    width: CELL_SIZE * 7 + CELL_GAP * 6,
+    width: CELL_WIDTH * 7 + CELL_GAP * 6,
     alignSelf: 'center',
   },
   weekdayCell: {
-    width: CELL_SIZE,
+    width: CELL_WIDTH,
     marginRight: CELL_GAP,
     alignItems: 'center',
   },
@@ -459,6 +568,7 @@ const styles = StyleSheet.create({
     ...Typography.smallBold,
     color: Colors.textSecondary,
     textTransform: 'uppercase',
+    fontSize: 10,
   },
 
   // Calendar grid
@@ -466,19 +576,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     // Remove paddingHorizontal, use explicit width
-    width: CELL_SIZE * 7 + CELL_GAP * 6,
+    width: CELL_WIDTH * 7 + CELL_GAP * 6,
     alignSelf: 'center',
   },
   dayCell: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
+    width: CELL_WIDTH,
+    height: CELL_HEIGHT,
     marginRight: CELL_GAP,
     marginBottom: CELL_GAP,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: Spacing.sm,
+    borderRadius: 12,
     backgroundColor: Colors.surface,
     position: 'relative',
+    padding: 4,
   },
   todayCell: {
     borderWidth: 2,
@@ -492,6 +603,7 @@ const styles = StyleSheet.create({
   dayText: {
     ...Typography.bodyBold,
     color: Colors.text,
+    fontSize: 11,
   },
   todayDayText: {
     color: Colors.primary,
@@ -499,6 +611,13 @@ const styles = StyleSheet.create({
   projectDayText: {
     color: Colors.primary,
     fontWeight: '700',
+  },
+  projectTitleText: {
+    fontSize: 7,
+    fontWeight: '600',
+    marginTop: 1,
+    textAlign: 'center',
+    lineHeight: 9,
   },
   unavailableCell: {
     // Red dates are clickable - users need to manage unavailability
@@ -512,14 +631,32 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
     marginTop: 2,
   },
-  projectCountBadge: {
+  multipleProjectsBadge: {
     position: 'absolute',
     top: 2,
     right: 2,
-    ...Typography.small,
-    color: Colors.primary,
+    backgroundColor: Colors.primary,
+    borderRadius: 6,
+    minWidth: 12,
+    height: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  multipleProjectsBadgeText: {
+    fontSize: 7,
     fontWeight: '700',
-    fontSize: 9,
+    color: Colors.surface,
+  },
+  todayIndicator: {
+    position: 'absolute',
+    bottom: 3,
+    left: '50%',
+    marginLeft: -2,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
   },
 
   // Legend

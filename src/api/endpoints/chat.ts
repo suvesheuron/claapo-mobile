@@ -10,6 +10,8 @@ export interface ConversationListItem {
     displayName: string;
     avatarUrl?: string | null;
     isOnline?: boolean;
+    role?: string;
+    companyName?: string;
   };
   project?: {
     id: string;
@@ -32,15 +34,25 @@ export async function getConversations(limit = 100): Promise<ConversationListIte
   // Backend may return { items: [...] } or just an array
   const items: any[] = Array.isArray(res) ? res : (res?.items ?? []);
   // Backend returns `otherParticipant` — normalize to `otherUser` for the app
-  return items.map((item) => ({
-    ...item,
-    otherUser: item.otherUser ?? item.otherParticipant ?? {
-      id: 'unknown',
-      displayName: 'Unknown',
-    },
-    project: item.project ?? null,
-    createdAt: item.createdAt ?? item.lastMessageAt ?? new Date().toISOString(),
-  }));
+  return items.map((item) => {
+    const participant = item.otherUser ?? item.otherParticipant ?? {};
+    const profile = participant.profile ?? {};
+    const companyName = participant.companyName ?? profile.companyName ?? profile.displayName ?? '';
+
+    return {
+      ...item,
+      otherUser: {
+        id: participant.id ?? 'unknown',
+        displayName: participant.displayName ?? profile.displayName ?? 'Unknown',
+        avatarUrl: participant.avatarUrl ?? profile.avatarUrl,
+        isOnline: participant.isOnline,
+        role: participant.role ?? profile.role,
+        companyName,
+      },
+      project: item.project ?? null,
+      createdAt: item.createdAt ?? item.lastMessageAt ?? new Date().toISOString(),
+    };
+  });
 }
 
 // ─── Conversation with a specific user ──────────────────────────────────────
@@ -172,22 +184,38 @@ export interface ProjectDayChatMessage {
   id: string;
   content: string | null;
   createdAt: string;
+  senderId: string;
   senderLabel: string;
   conversationId: string;
   otherParticipantId?: string;
+  otherParticipantName?: string;
 }
 
 export async function getProjectDayMessages(
   projectId: string,
   dateIso: string,
   limit = 100,
-): Promise<{ items: ProjectDayChatMessage[] }> {
+): Promise<{ items: ProjectDayChatMessage[]; meta?: { total?: number; page?: number; limit?: number; pages?: number } }> {
   const dayStart = new Date(`${dateIso}T00:00:00`);
   const dayEnd = new Date(dayStart);
   dayEnd.setDate(dayEnd.getDate() + 1);
   const startIso = dayStart.toISOString();
   const endIso = dayEnd.toISOString();
-  return api.get<{ items: ProjectDayChatMessage[] }>(
+  const res = await api.get<{ items: any[]; meta?: any }>(
     `/conversations/project/${projectId}/messages/by-date?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}&page=1&limit=${limit}`,
   );
+  
+  // Normalize the response to include otherParticipantName from backend
+  const items = (res.items ?? []).map((m) => ({
+    id: m.id,
+    content: m.content,
+    createdAt: m.createdAt,
+    senderId: m.sender?.id ?? m.senderId,
+    senderLabel: m.sender?.displayName ?? m.senderLabel ?? '—',
+    conversationId: m.conversationId,
+    otherParticipantId: m.otherParticipantId,
+    otherParticipantName: m.otherParticipant?.displayName,
+  }));
+  
+  return { items, meta: res.meta };
 }

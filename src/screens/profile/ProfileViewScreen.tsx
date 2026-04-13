@@ -35,6 +35,32 @@ import type {
   Review,
 } from '../../types/models';
 
+// Profile strength helper functions
+function getProfileStatus(score: number): string {
+  if (score >= 90) return 'Excellent';
+  if (score >= 70) return 'Good';
+  if (score >= 50) return 'Fair';
+  return 'Incomplete';
+}
+
+function getCompletionBadgeStyle(score: number): { backgroundColor: string } {
+  if (score >= 70) return { backgroundColor: '#DCFCE7' };
+  if (score >= 50) return { backgroundColor: '#FEF3C7' };
+  return { backgroundColor: '#FECACA' };
+}
+
+function getCompletionBadgeTextStyle(score: number): { color: string } {
+  if (score >= 70) return { color: '#15803D' };
+  if (score >= 50) return { color: '#92400E' };
+  return { color: '#991B1B' };
+}
+
+function getProgressColor(score: number): string {
+  if (score >= 70) return Colors.success;
+  if (score >= 50) return Colors.warning;
+  return Colors.error;
+}
+
 export default function ProfileViewScreen({ navigation }: any) {
   const authUser = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
@@ -303,15 +329,33 @@ export default function ProfileViewScreen({ navigation }: any) {
               )}
             </Card>
 
-            {/* Profile Completion - Moved below profile card */}
+            {/* Profile Completion - Profile Strength with progress bar */}
             <Card style={styles.completionCard}>
-              <CircularProfileBadge percentage={profileScore} size="md" />
+              <View style={styles.completionHeader}>
+                <View>
+                  <Text style={styles.completionTitle}>PROFILE STRENGTH</Text>
+                  <Text style={styles.completionStatusText}>{getProfileStatus(profileScore)}</Text>
+                </View>
+                <View style={[styles.completionBadge, getCompletionBadgeStyle(profileScore)]}>
+                  <Text style={[styles.completionBadgeText, getCompletionBadgeTextStyle(profileScore)]}>{profileScore}%</Text>
+                </View>
+              </View>
+              
+              {/* Progress Bar */}
+              <View style={styles.progressBarBg}>
+                <View style={[styles.progressBarFill, { width: `${profileScore}%`, backgroundColor: getProgressColor(profileScore) }]} />
+              </View>
+              
+              {/* Quick Tips */}
               {improvementTips.length > 0 && (
                 <View style={styles.tipsSection}>
-                  <Text style={styles.tipsLabel}>Quick Tips:</Text>
-                  {improvementTips.slice(0, 2).map((tip, idx) => (
+                  <View style={styles.tipsHeader}>
+                    <Ionicons name="bulb-outline" size={18} color={Colors.warning} />
+                    <Text style={styles.tipsTitle}>Quick Tips to Improve</Text>
+                  </View>
+                  {improvementTips.slice(0, 3).map((tip, idx) => (
                     <View key={idx} style={styles.tipItem}>
-                      <Ionicons name="ellipse" size={16} color={Colors.primary} />
+                      <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
                       <Text style={styles.tipText}>{tip}</Text>
                     </View>
                   ))}
@@ -319,11 +363,40 @@ export default function ProfileViewScreen({ navigation }: any) {
               )}
             </Card>
 
+            {/* Stat Cards Row */}
+            <View style={styles.statCardsRow}>
+              <Card style={styles.statCard}>
+                <View style={styles.statCardIconContainer}>
+                  <Ionicons name="briefcase-outline" size={24} color={Colors.primary} />
+                </View>
+                <Text style={styles.statCardValue}>{ind.skills.length}</Text>
+                <Text style={styles.statCardLabel}>Skills</Text>
+              </Card>
+              <Card style={styles.statCard}>
+                <View style={styles.statCardIconContainer}>
+                  <Ionicons name="star-outline" size={24} color={Colors.warning} />
+                </View>
+                <Text style={styles.statCardValue}>{reviews.length}</Text>
+                <Text style={styles.statCardLabel}>Reviews</Text>
+              </Card>
+              <Card style={styles.statCard}>
+                <View style={styles.statCardIconContainer}>
+                  <Ionicons name="calendar-outline" size={24} color={Colors.success} />
+                </View>
+                <Text style={styles.statCardValue}>
+                  {ind.dailyBudget ? `₹${(ind.dailyBudget / 100).toLocaleString('en-IN')}` : '—'}
+                </Text>
+                <Text style={styles.statCardLabel}>Daily Rate</Text>
+              </Card>
+            </View>
+
             {ind.skills.length > 0 && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="briefcase-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Skills</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="briefcase-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>SKILLS & EXPERTISE</Text>
                 </View>
                 <View style={styles.chipsRow}>
                   {ind.skills.map((skill, i) => (
@@ -336,9 +409,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             )}
 
             <Card style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="person-outline" size={18} color={Colors.primary} />
-                <Text style={styles.sectionLabel}>Personal Information</Text>
+              <View style={styles.sectionHeaderNew}>
+                <View style={styles.sectionIconCircle}>
+                  <Ionicons name="person-outline" size={18} color={Colors.primary} />
+                </View>
+                <Text style={styles.sectionLabelNew}>PERSONAL INFORMATION</Text>
               </View>
               {(ind.locationCity || ind.locationState) && (
                 <View style={styles.detailRow}>
@@ -362,14 +437,22 @@ export default function ProfileViewScreen({ navigation }: any) {
                   <Text style={styles.detailText}>PAN: {ind.panNumber}</Text>
                 </View>
               )}
+              {ind.gstNumber && (
+                <View style={styles.detailRow}>
+                  <Ionicons name="receipt-outline" size={18} color={Colors.textTertiary} />
+                  <Text style={styles.detailText}>GSTIN: {ind.gstNumber}</Text>
+                </View>
+              )}
             </Card>
 
             {/* Bank Details */}
             {(ind.bankAccountName || ind.bankAccountNumber || ind.ifscCode) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>BANK DETAILS</Text>
                 </View>
                 {ind.bankAccountName && (
                   <View style={styles.detailRow}>
@@ -401,9 +484,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             {/* Social Links */}
             {(ind.imdbUrl || ind.instagramUrl || ind.linkedinUrl || ind.twitterUrl || ind.youtubeUrl) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Portfolio & Social Links</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>PORTFOLIO & SOCIAL</Text>
                 </View>
                 {ind.imdbUrl && (
                   <TouchableOpacity
@@ -505,9 +590,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             </Card>
 
             <Card style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="business-outline" size={18} color={Colors.primary} />
-                <Text style={styles.sectionLabel}>Company Information</Text>
+              <View style={styles.sectionHeaderNew}>
+                <View style={styles.sectionIconCircle}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                </View>
+                <Text style={styles.sectionLabelNew}>COMPANY INFORMATION</Text>
               </View>
               {(comp.locationCity || comp.locationState) && (
                 <View style={styles.detailRow}>
@@ -551,9 +638,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             {/* Bank Details */}
             {(comp.bankAccountName || comp.bankAccountNumber || comp.ifscCode) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>BANK DETAILS</Text>
                 </View>
                 {comp.bankAccountName && (
                   <View style={styles.detailRow}>
@@ -595,9 +684,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             {/* Social Links */}
             {(comp.website || comp.instagramUrl || comp.linkedinUrl || comp.twitterUrl || comp.youtubeUrl || comp.vimeoUrl || comp.imdbUrl) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Online Presence</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>ONLINE PRESENCE</Text>
                 </View>
                 {comp.website && (
                   <TouchableOpacity
@@ -674,9 +765,11 @@ export default function ProfileViewScreen({ navigation }: any) {
 
             {comp.aboutUs && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>About Company</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>ABOUT COMPANY</Text>
                 </View>
                 <Text style={styles.aboutText}>{comp.aboutUs}</Text>
               </Card>
@@ -729,9 +822,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             </Card>
 
             <Card style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="business-outline" size={18} color={Colors.primary} />
-                <Text style={styles.sectionLabel}>Business Information</Text>
+              <View style={styles.sectionHeaderNew}>
+                <View style={styles.sectionIconCircle}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                </View>
+                <Text style={styles.sectionLabelNew}>BUSINESS INFORMATION</Text>
               </View>
               {(vend.locationCity || vend.locationState) && (
                 <View style={styles.detailRow}>
@@ -775,9 +870,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             {/* Bank Details */}
             {(vend.bankAccountName || vend.bankAccountNumber || vend.ifscCode) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Bank Details</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>BANK DETAILS</Text>
                 </View>
                 {vend.bankAccountName && (
                   <View style={styles.detailRow}>
@@ -819,9 +916,11 @@ export default function ProfileViewScreen({ navigation }: any) {
             {/* Social Links */}
             {(vend.website || vend.instagramUrl || vend.linkedinUrl || vend.twitterUrl || vend.youtubeUrl || vend.vimeoUrl || vend.imdbUrl) && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="globe-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>Online Presence</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="globe-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>ONLINE PRESENCE</Text>
                 </View>
                 {vend.website && (
                   <TouchableOpacity
@@ -898,9 +997,11 @@ export default function ProfileViewScreen({ navigation }: any) {
 
             {vend.aboutUs && (
               <Card style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
-                  <Text style={styles.sectionLabel}>About Business</Text>
+                <View style={styles.sectionHeaderNew}>
+                  <View style={styles.sectionIconCircle}>
+                    <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <Text style={styles.sectionLabelNew}>ABOUT BUSINESS</Text>
                 </View>
                 <Text style={styles.aboutText}>{vend.aboutUs}</Text>
               </Card>
@@ -942,45 +1043,32 @@ export default function ProfileViewScreen({ navigation }: any) {
 
         {/* Actions */}
         <View style={styles.actions}>
-          <Button
-            title="Edit Profile"
+          <TouchableOpacity
+            style={styles.editProfileButton}
             onPress={() => navigation.navigate('ProfileEdit')}
-            icon="create-outline"
-            fullWidth
-            variant="secondary"
-            size="lg"
-          />
-          <View style={styles.actionSpacer} />
-          {(role === 'company' || role === 'vendor') && (
-            <>
-              <Button
-                title="Team Management"
-                onPress={handleTeamManagement}
-                icon="people-outline"
-                fullWidth
-                variant="outline"
-                size="lg"
-              />
-              <View style={styles.actionSpacer} />
-            </>
-          )}
-          <Button
-            title="Settings"
+            activeOpacity={0.7}
+          >
+            <Ionicons name="create-outline" size={28} color={Colors.primary} style={styles.editProfileIcon} />
+            <Text style={styles.editProfileButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.settingsButton}
             onPress={() => navigation.navigate('Settings')}
-            icon="settings-outline"
-            fullWidth
-            variant="outline"
-            size="lg"
-          />
-          <View style={styles.actionSpacer} />
-          <Button
-            title="Logout"
+            activeOpacity={0.7}
+          >
+            <Ionicons name="settings-outline" size={28} color={Colors.primary} style={styles.settingsIcon} />
+            <Text style={styles.settingsButtonText}>Settings</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.logoutButton}
             onPress={handleLogout}
-            icon="log-out-outline"
-            fullWidth
-            variant="danger"
-            size="lg"
-          />
+            activeOpacity={0.7}
+          >
+            <Ionicons name="log-out-outline" size={28} color={Colors.surface} style={styles.logoutIcon} />
+            <Text style={styles.logoutButtonText}>Logout</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1079,14 +1167,32 @@ const styles = StyleSheet.create({
   completionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: Spacing.md,
   },
-  completionLabel: {
-    ...Typography.captionBold,
-    color: Colors.textTertiary,
+  completionTitle: {
+    ...Typography.smallBold,
+    color: Colors.text,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontSize: 13,
+  },
+  completionStatusText: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  completionBadge: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusFull,
+    minWidth: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completionBadgeText: {
+    fontSize: 22,
+    fontWeight: '700',
   },
   completionRow: {
     flexDirection: 'row',
@@ -1101,26 +1207,32 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
   },
-  completionStatus: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-  },
   progressBarBg: {
-    flex: 1,
-    height: 8,
+    height: 10,
     backgroundColor: Colors.borderLight,
     borderRadius: Spacing.borderRadiusFull,
     overflow: 'hidden',
+    marginBottom: Spacing.lg,
   },
   progressBarFill: {
     height: '100%',
     borderRadius: Spacing.borderRadiusFull,
   },
   tipsSection: {
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
     paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
+  },
+  tipsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  tipsTitle: {
+    ...Typography.captionBold,
+    color: Colors.text,
   },
   tipsLabel: {
     ...Typography.captionBold,
@@ -1131,12 +1243,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: Spacing.sm,
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.sm,
   },
   tipText: {
-    ...Typography.caption,
+    ...Typography.body,
     color: Colors.text,
     flex: 1,
+    fontSize: 13,
+  },
+  // Stat Cards
+  statCardsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.lg,
+  },
+  statCard: {
+    flex: 1,
+    padding: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statCardIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  statCardValue: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.text,
+    textAlign: 'center',
+    marginBottom: 2,
+  },
+  statCardLabel: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    textAlign: 'center',
   },
   section: {
     marginBottom: Spacing.lg,
@@ -1147,12 +1293,37 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
+  sectionHeaderNew: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
+    paddingBottom: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  sectionIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sectionLabel: {
     ...Typography.captionBold,
     color: Colors.textTertiary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: Spacing.md,
+  },
+  sectionLabelNew: {
+    ...Typography.captionBold,
+    color: Colors.text,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontSize: 14,
+    flex: 1,
   },
   chipsRow: {
     flexDirection: 'row',
@@ -1227,7 +1398,62 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   actions: {
-    marginTop: Spacing.lg,
+    marginTop: Spacing.xl,
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+  },
+  editProfileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: '#EEF2FF',
+  },
+  editProfileIcon: {
+    marginRight: Spacing.sm,
+  },
+  editProfileButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    fontSize: 16,
+  },
+  settingsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: Colors.surface,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+  },
+  settingsIcon: {
+    marginRight: Spacing.sm,
+  },
+  settingsButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    fontSize: 16,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: '#EF4444',
+  },
+  logoutIcon: {
+    marginRight: Spacing.sm,
+  },
+  logoutButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.surface,
+    fontSize: 16,
   },
   actionSpacer: {
     height: Spacing.md,

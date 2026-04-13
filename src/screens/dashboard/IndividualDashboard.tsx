@@ -517,9 +517,8 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.xl,
-    paddingHorizontal: Spacing.screenPadding,
+    gap: Spacing.xs,
+    marginBottom: Spacing.lg,
   },
   calendarSection: {
     marginBottom: Spacing.xl,

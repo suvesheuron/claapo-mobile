@@ -91,7 +91,6 @@ export default function IndividualRegistrationScreen() {
   const [primaryRole, setPrimaryRole] = useState('');
   const [showRolePicker, setShowRolePicker] = useState(false);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
-  const [showGenrePicker, setShowGenrePicker] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -259,10 +258,10 @@ export default function IndividualRegistrationScreen() {
             error={touched.email ? errors.email : undefined}
           />
 
-          {/* Primary Role Picker */}
+          {/* Role Picker */}
           <View style={styles.pickerContainer}>
             <Text style={styles.pickerLabel}>
-              Primary Role <Text style={styles.requiredStar}>*</Text>
+              Role <Text style={styles.requiredStar}>*</Text>
             </Text>
             <TouchableOpacity
               style={[
@@ -278,7 +277,7 @@ export default function IndividualRegistrationScreen() {
                   !primaryRole && styles.pickerPlaceholder,
                 ]}
               >
-                {primaryRole || 'Select your primary role'}
+                {primaryRole || 'Select your role'}
               </Text>
               <Ionicons
                 name={showRolePicker ? 'chevron-up' : 'chevron-down'}
@@ -289,32 +288,37 @@ export default function IndividualRegistrationScreen() {
 
             {showRolePicker && (
               <View style={styles.pickerDropdown}>
-                {INDIVIDUAL_SKILL_ROLES.map((opt) => {
-                  const n = normalizeSkill(opt);
-                  return (
-                    <TouchableOpacity
-                      key={opt}
-                      style={[
-                        styles.pickerOptionBtn,
-                        n === primaryRole && styles.pickerOptionSelected,
-                      ]}
-                      onPress={() => {
-                        setPrimaryRole(n);
-                        setShowRolePicker(false);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text
+                <ScrollView
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                >
+                  {INDIVIDUAL_SKILL_ROLES.map((opt) => {
+                    const n = normalizeSkill(opt);
+                    return (
+                      <TouchableOpacity
+                        key={opt}
                         style={[
-                          styles.pickerOption,
-                          n === primaryRole && styles.pickerOptionTextActive,
+                          styles.pickerOptionBtn,
+                          n === primaryRole && styles.pickerOptionSelected,
                         ]}
+                        onPress={() => {
+                          setPrimaryRole(n);
+                          setShowRolePicker(false);
+                        }}
+                        activeOpacity={0.7}
                       >
-                        {getSkillDisplay(n)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+                        <Text
+                          style={[
+                            styles.pickerOption,
+                            n === primaryRole && styles.pickerOptionTextActive,
+                          ]}
+                        >
+                          {getSkillDisplay(n)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
               </View>
             )}
 
@@ -323,84 +327,49 @@ export default function IndividualRegistrationScreen() {
             ) : null}
           </View>
 
-          {/* Genres Picker (multi-select) */}
+          {/* Genres (multi-select as visible chips like web UI) */}
           <View style={styles.pickerContainer}>
-            <Text style={styles.pickerLabel}>Genres (optional)</Text>
-            <TouchableOpacity
-              style={styles.pickerButton}
-              onPress={() => setShowGenrePicker(!showGenrePicker)}
-              activeOpacity={0.7}
+            <Text style={styles.pickerLabel}>
+              Genres <Text style={styles.optionalText}>(optional, select any)</Text>
+            </Text>
+            <ScrollView
+              horizontal={false}
+              style={styles.genresContainer}
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
             >
-              <Text
-                style={[
-                  styles.pickerText,
-                  selectedGenres.length === 0 && styles.pickerPlaceholder,
-                ]}
-              >
-                {selectedGenres.length
-                  ? `${selectedGenres.length} selected`
-                  : 'Select genres'}
-              </Text>
-              <Ionicons
-                name={showGenrePicker ? 'chevron-up' : 'chevron-down'}
-                size={20}
-                color={Colors.textTertiary}
-              />
-            </TouchableOpacity>
-
-            {showGenrePicker && (
-              <View style={styles.pickerDropdown}>
-                {INDIVIDUAL_GENRES.map((opt) => {
-                  const active = selectedGenres.includes(opt);
+              <View style={styles.genresWrap}>
+                {INDIVIDUAL_GENRES.map((g) => {
+                  const active = selectedGenres.includes(g);
                   return (
                     <TouchableOpacity
-                      key={opt}
+                      key={g}
                       style={[
-                        styles.pickerOptionBtn,
-                        active && styles.pickerOptionSelected,
+                        styles.genreChip,
+                        active && styles.genreChipActive,
                       ]}
                       onPress={() => {
                         setSelectedGenres((prev) =>
-                          prev.includes(opt)
-                            ? prev.filter((x) => x !== opt)
-                            : [...prev, opt],
+                          prev.includes(g)
+                            ? prev.filter((x) => x !== g)
+                            : [...prev, g],
                         );
                       }}
                       activeOpacity={0.7}
                     >
-                      <View style={styles.pickerOptionRow}>
-                        <Text
-                          style={[
-                            styles.pickerOption,
-                            active && styles.pickerOptionTextActive,
-                          ]}
-                        >
-                          {opt}
-                        </Text>
-                        {active && (
-                          <Ionicons name="checkmark" size={18} color={Colors.primary} />
-                        )}
-                      </View>
+                      <Text
+                        style={[
+                          styles.genreChipText,
+                          active && styles.genreChipTextActive,
+                        ]}
+                      >
+                        {g}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-            )}
-
-            {selectedGenres.length > 0 && (
-              <View style={styles.skillsChipsRow}>
-                {selectedGenres.slice(0, 5).map((g) => (
-                  <View key={g} style={styles.skillChip}>
-                    <Text style={styles.skillChipText}>{g}</Text>
-                  </View>
-                ))}
-                {selectedGenres.length > 5 && (
-                  <Text style={styles.moreSkillsText}>
-                    +{selectedGenres.length - 5}
-                  </Text>
-                )}
-              </View>
-            )}
+            </ScrollView>
           </View>
 
           {/* Password */}
@@ -826,5 +795,43 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     marginTop: Spacing.xxl,
+  },
+  genresContainer: {
+    maxHeight: 160,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.surface,
+    padding: Spacing.md,
+  },
+  genresWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  genreChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  genreChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  genreChipText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  genreChipTextActive: {
+    color: Colors.surface,
+    fontWeight: '600',
+  },
+  optionalText: {
+    color: Colors.textTertiary,
+    fontWeight: '400',
   },
 });

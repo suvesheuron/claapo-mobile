@@ -45,7 +45,6 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [showSkillsPicker, setShowSkillsPicker] = useState(false);
-  const [showGenrePicker, setShowGenrePicker] = useState(false);
   const [locationCity, setLocationCity] = useState('');
   const [locationState, setLocationState] = useState('');
   const [dailyBudget, setDailyBudget] = useState('');
@@ -118,6 +117,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         setTwitterUrl(p.twitterUrl ?? '');
         setYoutubeUrl(p.youtubeUrl ?? '');
         setPanNumber(p.panNumber ?? '');
+        setGstNumber(p.gstNumber ?? '');
         setBankAccountName(p.bankAccountName ?? '');
         setBankAccountNumber(p.bankAccountNumber ?? '');
         setIfscCode(p.ifscCode ?? '');
@@ -205,6 +205,7 @@ export default function ProfileEditScreen({ navigation }: any) {
           twitterUrl: twitterUrl.trim() || null,
           youtubeUrl: youtubeUrl.trim() || null,
           panNumber: panNumber.trim() || null,
+          gstNumber: gstNumber.trim() || null,
           bankAccountName: bankAccountName.trim() || null,
           bankAccountNumber: bankAccountNumber.trim() || null,
           ifscCode: ifscCode.trim() || null,
@@ -358,6 +359,22 @@ export default function ProfileEditScreen({ navigation }: any) {
         {/* Individual Form */}
         {role === 'individual' && (
           <>
+            {/* Read-only Email and Phone */}
+            <View style={styles.readOnlyField}>
+              <Text style={styles.readOnlyLabel}>Email</Text>
+              <View style={styles.readOnlyValueContainer}>
+                <Ionicons name="mail-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.readOnlyValue}>{authUser?.email || '—'}</Text>
+              </View>
+            </View>
+            <View style={styles.readOnlyField}>
+              <Text style={styles.readOnlyLabel}>Phone</Text>
+              <View style={styles.readOnlyValueContainer}>
+                <Ionicons name="call-outline" size={18} color={Colors.textTertiary} />
+                <Text style={styles.readOnlyValue}>{authUser?.phone || '—'}</Text>
+              </View>
+            </View>
+
             <Input
               label="Display Name"
               value={displayName}
@@ -456,81 +473,47 @@ export default function ProfileEditScreen({ navigation }: any) {
               )}
             </View>
 
-            {/* Genres Multi-Select */}
+            {/* Genres (visible chips like web UI) */}
             <View style={styles.pickerContainer}>
-              <Text style={styles.pickerLabel}>Genres (Multi-select)</Text>
-              <TouchableOpacity
-                style={styles.pickerButton}
-                onPress={() => setShowGenrePicker(!showGenrePicker)}
+              <Text style={styles.pickerLabel}>Genres</Text>
+              <ScrollView
+                horizontal={false}
+                style={styles.genresContainer}
+                showsVerticalScrollIndicator={false}
+                nestedScrollEnabled
               >
-                <Text
-                  style={[
-                    styles.pickerText,
-                    !selectedGenres.length && styles.pickerPlaceholder,
-                  ]}
-                >
-                  {selectedGenres.length
-                    ? `${selectedGenres.length} selected`
-                    : 'Select genres'}
-                </Text>
-                <Ionicons
-                  name={showGenrePicker ? 'chevron-up' : 'chevron-down'}
-                  size={20}
-                  color={Colors.textTertiary}
-                />
-              </TouchableOpacity>
-
-              {showGenrePicker && (
-                <View style={styles.pickerDropdown}>
-                  <ScrollView
-                    nestedScrollEnabled
-                    style={styles.pickerScroll}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {INDIVIDUAL_GENRES.map((opt) => {
-                      const active = selectedGenres.includes(opt);
-                      return (
-                        <TouchableOpacity
-                          key={opt}
+                <View style={styles.genresWrap}>
+                  {INDIVIDUAL_GENRES.map((g) => {
+                    const active = selectedGenres.includes(g);
+                    return (
+                      <TouchableOpacity
+                        key={g}
+                        style={[
+                          styles.genreChip,
+                          active && styles.genreChipActive,
+                        ]}
+                        onPress={() => {
+                          setSelectedGenres((prev) =>
+                            prev.includes(g)
+                              ? prev.filter((x) => x !== g)
+                              : [...prev, g],
+                          );
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text
                           style={[
-                            styles.pickerOptionBtn,
-                            active && styles.pickerOptionSelected,
+                            styles.genreChipText,
+                            active && styles.genreChipTextActive,
                           ]}
-                          onPress={() => {
-                            setSelectedGenres((prev) =>
-                              prev.includes(opt)
-                                ? prev.filter((x) => x !== opt)
-                                : [...prev, opt],
-                            );
-                          }}
                         >
-                          <Text
-                            style={[
-                              styles.pickerOption,
-                              active && styles.pickerOptionTextActive,
-                            ]}
-                          >
-                            {opt}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
+                          {g}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-              )}
-
-              {selectedGenres.length > 0 && (
-                <View style={styles.skillsChipsRow}>
-                  {selectedGenres.slice(0, 12).map((g) => (
-                    <View key={g} style={styles.skillChip}>
-                      <Text style={styles.skillChipText}>{g}</Text>
-                    </View>
-                  ))}
-                  {selectedGenres.length > 12 && (
-                    <Text style={styles.moreSkillsText}>+{selectedGenres.length - 12}</Text>
-                  )}
-                </View>
-              )}
+              </ScrollView>
             </View>
 
             <View style={styles.row}>
@@ -609,11 +592,11 @@ export default function ProfileEditScreen({ navigation }: any) {
               keyboardType="url"
             />
 
-            {/* PAN & Bank Details */}
+            {/* PAN, GST & Bank Details */}
             <Card style={styles.bankCard}>
               <View style={styles.bankCardHeader}>
                 <Ionicons name="card-outline" size={20} color={Colors.primary} />
-                <Text style={styles.bankCardTitle}>PAN & Bank Details</Text>
+                <Text style={styles.bankCardTitle}>Invoice & Payment Details</Text>
               </View>
               <Input
                 label="PAN Number"
@@ -623,13 +606,27 @@ export default function ProfileEditScreen({ navigation }: any) {
                 maxLength={10}
               />
               <Input
-                label="Bank Account Name"
+                label="GST Number (Optional)"
+                value={gstNumber}
+                onChangeText={(t) => setGstNumber(t.toUpperCase())}
+                placeholder="e.g. 27ABCDE1234F1Z5"
+                maxLength={15}
+              />
+              <Text style={styles.helpText}>15-character GSTIN — leave blank if not registered</Text>
+              <Input
+                label="Bank Name"
+                value={bankName}
+                onChangeText={setBankName}
+                placeholder="e.g. State Bank of India"
+              />
+              <Input
+                label="Account Name"
                 value={bankAccountName}
                 onChangeText={setBankAccountName}
                 placeholder="Account holder name"
               />
               <Input
-                label="Bank Account Number"
+                label="Account Number"
                 value={bankAccountNumber}
                 onChangeText={setBankAccountNumber}
                 placeholder="Account number"
@@ -641,12 +638,6 @@ export default function ProfileEditScreen({ navigation }: any) {
                 onChangeText={(t) => setIfscCode(t.toUpperCase())}
                 placeholder="e.g. SBIN0001234"
                 maxLength={11}
-              />
-              <Input
-                label="Bank Name"
-                value={bankName}
-                onChangeText={setBankName}
-                placeholder="e.g. State Bank of India"
               />
             </Card>
           </>
@@ -1361,6 +1352,33 @@ const styles = StyleSheet.create({
     color: Colors.text,
     marginBottom: Spacing.sm,
   },
+  readOnlyField: {
+    marginBottom: Spacing.lg,
+  },
+  readOnlyLabel: {
+    ...Typography.captionBold,
+    color: Colors.textTertiary,
+    marginBottom: Spacing.sm,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    fontSize: 11,
+  },
+  readOnlyValueContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.background,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  readOnlyValue: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
   pickerButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1449,6 +1467,40 @@ const styles = StyleSheet.create({
     ...Typography.captionBold,
     color: Colors.textTertiary,
     alignSelf: 'center',
+  },
+  genresContainer: {
+    maxHeight: 160,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.surface,
+    padding: Spacing.md,
+  },
+  genresWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  genreChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  genreChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  genreChipText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  genreChipTextActive: {
+    color: Colors.surface,
+    fontWeight: '600',
   },
   saveSection: {
     marginTop: Spacing.xl,

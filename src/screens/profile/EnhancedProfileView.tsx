@@ -1077,45 +1077,45 @@ export default function EnhancedProfileView({ navigation }: any) {
 
         {/* Action Buttons */}
         <View style={styles.actionsSection}>
-          <Button
-            title="Edit Profile"
+          <TouchableOpacity
+            style={styles.editProfileButton}
             onPress={() => navigation.navigate('ProfileEdit')}
-            icon="create-outline"
-            fullWidth
-            variant="secondary"
-            size="lg"
-          />
-          <View style={styles.actionSpacer} />
+            activeOpacity={0.7}
+          >
+            <Ionicons name="create-outline" size={20} color={Colors.primary} style={styles.actionButtonIcon} />
+            <Text style={styles.editProfileButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
+
           {(role === 'company' || role === 'vendor') && (
             <>
-              <Button
-                title="Team Management"
+              <TouchableOpacity
+                style={styles.teamButton}
                 onPress={handleTeamManagement}
-                icon="people-outline"
-                fullWidth
-                variant="outline"
-                size="lg"
-              />
-              <View style={styles.actionSpacer} />
+                activeOpacity={0.7}
+              >
+                <Ionicons name="people-outline" size={20} color={Colors.primary} style={styles.actionButtonIcon} />
+                <Text style={styles.teamButtonText}>Team Management</Text>
+              </TouchableOpacity>
             </>
           )}
-          <Button
-            title="Settings"
+
+          <TouchableOpacity
+            style={styles.settingsButton}
             onPress={() => navigation.navigate('Settings')}
-            icon="settings-outline"
-            fullWidth
-            variant="outline"
-            size="lg"
-          />
-          <View style={styles.actionSpacer} />
-          <Button
-            title="Logout"
+            activeOpacity={0.7}
+          >
+            <Ionicons name="settings-outline" size={20} color={Colors.primary} style={styles.actionButtonIcon} />
+            <Text style={styles.settingsButtonText}>Settings</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.logoutButton}
             onPress={handleLogout}
-            icon="log-out-outline"
-            fullWidth
-            variant="danger"
-            size="lg"
-          />
+            activeOpacity={0.7}
+          >
+            <Ionicons name="log-out-outline" size={20} color={Colors.surface} style={styles.actionButtonIcon} />
+            <Text style={styles.logoutButtonText}>Logout</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1494,8 +1494,69 @@ const styles = StyleSheet.create({
   actionsSection: {
     marginTop: Spacing.lg,
     marginBottom: Spacing.lg,
+    gap: Spacing.sm,
   },
-  actionSpacer: {
-    height: Spacing.md,
+  actionButtonIcon: {
+    marginRight: Spacing.sm,
+  },
+  editProfileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: '#EEF2FF',
+  },
+  editProfileButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    fontSize: 15,
+  },
+  teamButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+  },
+  teamButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    fontSize: 15,
+  },
+  settingsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+  },
+  settingsButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.primary,
+    fontSize: 15,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: '#EF4444',
+  },
+  logoutButtonText: {
+    ...Typography.bodyBold,
+    color: Colors.surface,
+    fontSize: 15,
   },
 });

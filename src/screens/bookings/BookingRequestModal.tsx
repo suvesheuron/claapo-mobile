@@ -25,7 +25,13 @@ interface Props {
   projects: Project[];
   isVendor?: boolean;
   initialVendorEquipmentId?: string;
+  initialShootDates?: string[];
   onSuccess?: () => void;
+}
+
+interface ShootDateLocation {
+  date: string;
+  location: string;
 }
 
 const BookingRequestModal: React.FC<Props> = ({
@@ -35,6 +41,7 @@ const BookingRequestModal: React.FC<Props> = ({
   projects,
   isVendor = false,
   initialVendorEquipmentId,
+  initialShootDates = [],
   onSuccess,
 }) => {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -43,6 +50,8 @@ const BookingRequestModal: React.FC<Props> = ({
   const [rateOffered, setRateOffered] = useState('');
   const [sending, setSending] = useState(false);
   const [shootDates, setShootDates] = useState<string[]>([]);
+  const [shootDateLocations, setShootDateLocations] = useState<ShootDateLocation[]>([]);
+  const [locationInputs, setLocationInputs] = useState<Record<string, string>>({});
   const [datePickerDate, setDatePickerDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
@@ -55,6 +64,10 @@ const BookingRequestModal: React.FC<Props> = ({
   const [showEquipmentPicker, setShowEquipmentPicker] = useState(false);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
+  const activeProjects = projects.filter(
+    (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+  );
+  const initialShootDatesKey = initialShootDates.join('|');
 
   // Load vendor equipment when modal opens for a vendor
   useEffect(() => {
@@ -85,12 +98,14 @@ const BookingRequestModal: React.FC<Props> = ({
       setSelectedProjectId(null);
       setMessage('');
       setRateOffered('');
-      setShootDates([]);
+      setShootDates([...initialShootDates].sort());
+      setShootDateLocations([]);
+      setLocationInputs({});
       setShowProjectPicker(false);
       setSelectedEquipmentId(initialVendorEquipmentId ?? null);
       setShowEquipmentPicker(false);
     }
-  }, [visible, initialVendorEquipmentId]);
+  }, [visible, initialVendorEquipmentId, initialShootDatesKey]);
 
   const getTargetName = (): string => {
     if (targetUser.individualProfile) return targetUser.individualProfile.displayName;
@@ -127,6 +142,8 @@ const BookingRequestModal: React.FC<Props> = ({
     setRateOffered('');
     setShowProjectPicker(false);
     setShootDates([]);
+    setShootDateLocations([]);
+    setLocationInputs({});
     setSelectedEquipmentId(null);
     setShowEquipmentPicker(false);
   };
@@ -139,12 +156,74 @@ const BookingRequestModal: React.FC<Props> = ({
   const addShootDate = () => {
     const dateIso = datePickerDate.toISOString().split('T')[0];
     if (!shootDates.includes(dateIso)) {
-      setShootDates([...shootDates, dateIso].sort());
+      const nextDates = [...shootDates, dateIso].sort();
+      setShootDates(nextDates);
+      const projectLocation =
+        getProjectLocationForDate(dateIso) ??
+        getFallbackProjectLocation(nextDates, dateIso);
+      if (projectLocation && !shootDateLocations.some((p) => p.date === dateIso)) {
+        setShootDateLocations((prev) => [...prev, { date: dateIso, location: projectLocation }]);
+      }
     }
   };
 
+  useEffect(() => {
+    if (!selectedProject) {
+      setShootDateLocations((prev) => (prev.length ? [] : prev));
+      return;
+    }
+
+    const projectStartMs = selectedProject.startDate
+      ? new Date(selectedProject.startDate).setHours(0, 0, 0, 0)
+      : null;
+    const projectEndMs = selectedProject.endDate
+      ? new Date(selectedProject.endDate).setHours(0, 0, 0, 0)
+      : null;
+
+    const withinWindowDates = shootDates.filter((date) => {
+      const dateMs = new Date(`${date}T00:00:00`).getTime();
+      if (projectStartMs != null && dateMs < projectStartMs) return false;
+      if (projectEndMs != null && dateMs > projectEndMs) return false;
+      return true;
+    });
+
+    if (withinWindowDates.length !== shootDates.length) {
+      setShootDates(withinWindowDates);
+      return;
+    }
+
+    setShootDateLocations((prev) => {
+      const pruned = prev.filter((pair) => withinWindowDates.includes(pair.date));
+      const additions: ShootDateLocation[] = [];
+      withinWindowDates.forEach((date) => {
+        if (pruned.some((pair) => pair.date === date)) return;
+        const projectLocation =
+          getProjectLocationForDate(date) ??
+          getFallbackProjectLocation(withinWindowDates, date);
+        if (projectLocation) additions.push({ date, location: projectLocation });
+      });
+      const next = additions.length ? [...pruned, ...additions] : pruned;
+      if (
+        next.length === prev.length &&
+        next.every((pair, idx) => {
+          const prevPair = prev[idx];
+          return prevPair?.date === pair.date && prevPair?.location === pair.location;
+        })
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [selectedProjectId, shootDates, selectedProject?.startDate, selectedProject?.endDate]);
+
   const removeShootDate = (date: string) => {
     setShootDates(shootDates.filter((d) => d !== date));
+    setShootDateLocations((prev) => prev.filter((pair) => pair.date !== date));
+    setLocationInputs((prev) => {
+      const next = { ...prev };
+      delete next[date];
+      return next;
+    });
   };
 
   const formatDateDisplay = (dateStr: string): string => {
@@ -155,14 +234,39 @@ const BookingRequestModal: React.FC<Props> = ({
     });
   };
 
+  const getProjectLocationForDate = (dateStr: string): string | null => {
+    if (!selectedProject?.shootDates?.length || !selectedProject?.shootLocations?.length) return null;
+    const idx = selectedProject.shootDates.findIndex((d) => d.slice(0, 10) === dateStr);
+    if (idx < 0) return null;
+    return selectedProject.shootLocations[idx] ?? null;
+  };
+
+  const getFallbackProjectLocation = (dates: string[], dateStr: string): string | null => {
+    if (!selectedProject?.shootLocations?.length) return null;
+    const idx = dates.indexOf(dateStr);
+    if (idx < 0) return null;
+    return selectedProject.shootLocations[idx % selectedProject.shootLocations.length] ?? null;
+  };
+
   const handleSend = async () => {
     if (!selectedProjectId) {
       Alert.alert('Required', 'Please select a project.');
       return;
     }
+    if (shootDates.length === 0) {
+      Alert.alert('Required', 'Please pick at least one date you want to hire this person for.');
+      return;
+    }
+    const missingLocations = shootDates.filter(
+      (date) => !shootDateLocations.some((pair) => pair.date === date && pair.location.trim()),
+    );
+    if (missingLocations.length > 0) {
+      Alert.alert('Required', 'Please specify a location for each selected date.');
+      return;
+    }
 
     const rateRupees = parseFloat(rateOffered);
-    if (!rateOffered || isNaN(rateRupees) || rateRupees <= 0) {
+    if (rateOffered && (isNaN(rateRupees) || rateRupees <= 0)) {
       Alert.alert('Required', 'Please enter a valid rate.');
       return;
     }
@@ -175,9 +279,10 @@ const BookingRequestModal: React.FC<Props> = ({
         targetUserId: targetUser.id,
         projectId: selectedProjectId,
         vendorEquipmentId: selectedEquipmentId || undefined,
-        rateOffered: ratePaise,
+        rateOffered: rateOffered ? ratePaise : undefined,
         message: message.trim() || undefined,
         shootDates: shootDates.length > 0 ? shootDates : undefined,
+        shootDateLocations: shootDateLocations.length > 0 ? shootDateLocations : undefined,
       });
       Alert.alert('Success', `Booking request sent to ${getTargetName()}. You'll be notified when they respond.`, [
         { text: 'OK', onPress: handleClose },
@@ -268,10 +373,10 @@ const BookingRequestModal: React.FC<Props> = ({
 
           {showProjectPicker && (
             <View style={styles.pickerDropdown}>
-              {projects.length === 0 ? (
+              {activeProjects.length === 0 ? (
                 <Text style={styles.noProjectsText}>No projects available.</Text>
               ) : (
-                projects.map((project) => (
+                activeProjects.map((project) => (
                   <TouchableOpacity
                     key={project.id}
                     style={[
@@ -300,6 +405,12 @@ const BookingRequestModal: React.FC<Props> = ({
                 ))
               )}
             </View>
+          )}
+
+          {selectedProject?.startDate && selectedProject?.endDate && (
+            <Text style={styles.projectWindowText}>
+              Project window: {new Date(selectedProject.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} - {new Date(selectedProject.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+            </Text>
           )}
 
           {/* Equipment selector (vendor only) */}
@@ -379,8 +490,7 @@ const BookingRequestModal: React.FC<Props> = ({
 
           {/* Shoot dates */}
           <Text style={styles.label}>
-            Dates you need this person
-            <Text style={styles.optionalLabel}> (Optional)</Text>
+            Dates you need this person *
           </Text>
           <View style={styles.datePickerRow}>
             <TouchableOpacity
@@ -419,18 +529,73 @@ const BookingRequestModal: React.FC<Props> = ({
                 setShowDatePicker(false);
                 if (selectedDate) setDatePickerDate(selectedDate);
               }}
-              minimumDate={new Date()}
+              minimumDate={
+                selectedProject?.startDate
+                  ? new Date(selectedProject.startDate)
+                  : new Date()
+              }
+              maximumDate={
+                selectedProject?.endDate
+                  ? new Date(selectedProject.endDate)
+                  : undefined
+              }
             />
           )}
 
           {shootDates.length > 0 && (
             <View style={styles.selectedDates}>
               {shootDates.map((date) => (
-                <View key={date} style={styles.dateChip}>
-                  <Text style={styles.dateChipText}>{formatDateDisplay(date)}</Text>
-                  <TouchableOpacity onPress={() => removeShootDate(date)} activeOpacity={0.7}>
-                    <Ionicons name="close-circle" size={16} color={Colors.primary} />
-                  </TouchableOpacity>
+                <View key={date} style={styles.selectedDateCard}>
+                  <View style={styles.selectedDateHeader}>
+                    <Text style={styles.selectedDateTitle}>{formatDateDisplay(date)}</Text>
+                    <TouchableOpacity onPress={() => removeShootDate(date)} activeOpacity={0.7}>
+                      <Ionicons name="close-circle" size={18} color={Colors.primary} />
+                    </TouchableOpacity>
+                  </View>
+                  {shootDateLocations.some((pair) => pair.date === date) ? (
+                    <View style={styles.locationSetRow}>
+                      <Ionicons name="location-outline" size={14} color={Colors.primary} />
+                      <Text style={styles.locationSetText}>
+                        {shootDateLocations.find((pair) => pair.date === date)?.location}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setShootDateLocations((prev) => prev.filter((pair) => pair.date !== date))
+                        }
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.changeLocationText}>Change</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View style={styles.locationInputRow}>
+                      <TextInput
+                        style={styles.locationInput}
+                        placeholder="e.g., Mumbai, Film City"
+                        placeholderTextColor={Colors.textTertiary}
+                        value={locationInputs[date] ?? ''}
+                        onChangeText={(value) =>
+                          setLocationInputs((prev) => ({ ...prev, [date]: value }))
+                        }
+                      />
+                      <TouchableOpacity
+                        style={[
+                          styles.addLocationButton,
+                          !(locationInputs[date] ?? '').trim() && styles.addLocationButtonDisabled,
+                        ]}
+                        onPress={() => {
+                          const nextLocation = (locationInputs[date] ?? '').trim();
+                          if (!nextLocation) return;
+                          setShootDateLocations((prev) => [...prev, { date, location: nextLocation }]);
+                          setLocationInputs((prev) => ({ ...prev, [date]: '' }));
+                        }}
+                        disabled={!(locationInputs[date] ?? '').trim()}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="add" size={16} color={Colors.surface} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               ))}
             </View>
@@ -453,7 +618,10 @@ const BookingRequestModal: React.FC<Props> = ({
           />
 
           {/* Rate input */}
-          <Text style={styles.label}>Offered Rate (₹/day) *</Text>
+          <Text style={styles.label}>
+            Offered Rate (₹/day)
+            <Text style={styles.optionalLabel}> (Optional)</Text>
+          </Text>
           <View style={styles.rateInputContainer}>
             <Text style={styles.currencyPrefix}>₹</Text>
             <TextInput
@@ -470,9 +638,20 @@ const BookingRequestModal: React.FC<Props> = ({
         {/* Send button */}
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[styles.sendButton, sending && styles.sendButtonDisabled]}
-            onPress={handleSend}
+            style={[styles.cancelButton, sending && styles.cancelButtonDisabled]}
+            onPress={handleClose}
             disabled={sending}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.cancelButtonText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.sendButton,
+              (sending || !selectedProjectId || shootDates.length === 0) && styles.sendButtonDisabled,
+            ]}
+            onPress={handleSend}
+            disabled={sending || !selectedProjectId || shootDates.length === 0}
             activeOpacity={0.7}
           >
             {sending ? (
@@ -648,6 +827,11 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     textAlign: 'center',
   },
+  projectWindowText: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
 
   // Date picker
   datePickerRow: {
@@ -706,6 +890,65 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: '600',
   },
+  selectedDateCard: {
+    width: '100%',
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    padding: Spacing.sm,
+  },
+  selectedDateHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  selectedDateTitle: {
+    ...Typography.smallBold,
+    color: Colors.text,
+  },
+  locationInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  locationInput: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    ...Typography.small,
+    color: Colors.text,
+  },
+  addLocationButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+  },
+  addLocationButtonDisabled: {
+    opacity: 0.45,
+  },
+  locationSetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  locationSetText: {
+    ...Typography.small,
+    color: Colors.text,
+    flex: 1,
+  },
+  changeLocationText: {
+    ...Typography.smallBold,
+    color: Colors.primary,
+  },
 
   // Text area
   textArea: {
@@ -751,8 +994,28 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  cancelButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Spacing.borderRadius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    paddingVertical: Spacing.md,
+  },
+  cancelButtonDisabled: {
+    opacity: 0.6,
+  },
+  cancelButtonText: {
+    ...Typography.button,
+    color: Colors.textSecondary,
   },
   sendButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

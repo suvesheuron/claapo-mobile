@@ -76,12 +76,9 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // Form state
   const [title, setTitle] = useState(editingProject?.title ?? '');
-  const [productionHouseName, setProductionHouseName] = useState(editingProject?.productionHouseName ?? '');
   const [description, setDescription] = useState(editingProject?.description ?? '');
   const [startDate, setStartDate] = useState(editingProject?.startDate ? isoDateOnly(editingProject.startDate) : '');
   const [endDate, setEndDate] = useState(editingProject?.endDate ? isoDateOnly(editingProject.endDate) : '');
-  const [deliveryDate, setDeliveryDate] = useState(editingProject?.deliveryDate ? isoDateOnly(editingProject.deliveryDate) : '');
-  const [locationCity, setLocationCity] = useState(editingProject?.locationCity ?? '');
   const [shootDates, setShootDates] = useState<string[]>(
     editingProject?.shootDates?.length
       ? editingProject.shootDates.map((d) => isoDateOnly(d))
@@ -101,38 +98,41 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   const [error, setError] = useState<string | null>(null);
   const [startPickerVisible, setStartPickerVisible] = useState(false);
   const [endPickerVisible, setEndPickerVisible] = useState(false);
-  const [deliveryPickerVisible, setDeliveryPickerVisible] = useState(false);
   const [shootPickerVisible, setShootPickerVisible] = useState(false);
+
   const [shootPickerIndex, setShootPickerIndex] = useState(0);
 
   // ─── Dynamic list helpers ─────────────────────────────────────────────────
 
-  const addShootDate = () => setShootDates((prev) => [...prev, '']);
-  const removeShootDate = (i: number) =>
+  const addShootDate = () => {
+    setShootDates((prev) => [...prev, '']);
+    setShootLocations((prev) => [...prev, '']);
+  };
+  const removeShootDate = (i: number) => {
     setShootDates((prev) => prev.filter((_, idx) => idx !== i));
+    setShootLocations((prev) => prev.filter((_, idx) => idx !== i));
+  };
   const updateShootDate = (i: number, val: string) =>
     setShootDates((prev) => prev.map((v, idx) => (idx === i ? val : v)));
-
-  const addLocation = () => setShootLocations((prev) => [...prev, '']);
-  const removeLocation = (i: number) =>
-    setShootLocations((prev) => prev.filter((_, idx) => idx !== i));
-  const updateLocation = (i: number, val: string) =>
+  const updateShootLocation = (i: number, val: string) =>
     setShootLocations((prev) => prev.map((v, idx) => (idx === i ? val : v)));
 
   // ─── Computed values ──────────────────────────────────────────────────────
 
   const duration = computeDuration(startDate, endDate);
-  const filteredShootDates = shootDates.filter((d) => d.trim());
-  const filteredShootLocations = shootLocations.filter((s) => s.trim());
+  const dateLocationPairs = shootDates.map((date, index) => ({
+    date: date.trim(),
+    location: (shootLocations[index] ?? '').trim(),
+  }));
+  const validDateLocationPairs = dateLocationPairs.filter((p) => p.date);
 
   // ─── Navigation ───────────────────────────────────────────────────────────
 
   const handleBack = useCallback(() => {
-    if (startPickerVisible || endPickerVisible || shootPickerVisible || deliveryPickerVisible) {
+    if (startPickerVisible || endPickerVisible || shootPickerVisible) {
       setStartPickerVisible(false);
       setEndPickerVisible(false);
       setShootPickerVisible(false);
-      setDeliveryPickerVisible(false);
       return;
     }
     if (navigation?.canGoBack?.()) {
@@ -140,16 +140,19 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     navigation?.navigate?.('ProjectsList');
-  }, [startPickerVisible, endPickerVisible, shootPickerVisible, deliveryPickerVisible, navigation]);
+  }, [startPickerVisible, endPickerVisible, shootPickerVisible, navigation]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleBack();
-      return true;
+      if (startPickerVisible || endPickerVisible || shootPickerVisible) {
+        handleBack();
+        return true;
+      }
+      return false;
     });
     return () => sub.remove();
-  }, [handleBack]);
+  }, [handleBack, startPickerVisible, endPickerVisible, shootPickerVisible]);
 
   // ─── Submit ───────────────────────────────────────────────────────────────
 
@@ -161,8 +164,26 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
       setError('Project name is required.');
       return;
     }
-    if (!filteredShootDates.length) {
-      setError('At least one shoot date is required.');
+    if (!startDate) {
+      setError('Start date is required.');
+      return;
+    }
+    if (!endDate) {
+      setError('End date is required.');
+      return;
+    }
+    const parsedStartDate = parseYMD(startDate);
+    const parsedEndDate = parseYMD(endDate);
+    if (parsedStartDate && parsedEndDate && parsedEndDate.getTime() < parsedStartDate.getTime()) {
+      setError('End date cannot be earlier than start date.');
+      return;
+    }
+    if (!validDateLocationPairs.length) {
+      setError('At least one project date is required.');
+      return;
+    }
+    if (validDateLocationPairs.some((p) => !p.location)) {
+      setError('Please add a location for each project date.');
       return;
     }
 
@@ -170,14 +191,11 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
     try {
       const payload: CreateProjectPayload = {
         title: title.trim(),
-        productionHouseName: productionHouseName.trim() || undefined,
         description: description.trim() || undefined,
         startDate: startDate || '',
         endDate: endDate || '',
-        deliveryDate: deliveryDate || undefined,
-        locationCity: locationCity.trim() || undefined,
-        shootDates: filteredShootDates,
-        shootLocations: filteredShootLocations.length > 0 ? filteredShootLocations : undefined,
+        shootDates: validDateLocationPairs.map((p) => p.date),
+        shootLocations: validDateLocationPairs.map((p) => p.location),
         budget: budget ? Math.round(parseFloat(budget)) : undefined,
       };
 
@@ -205,14 +223,14 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   const renderDateInput = (
     label: string,
     value: string,
-    optional: boolean,
+    required: boolean,
     onPress: () => void,
     errorText?: string,
   ) => (
     <View style={styles.dateField}>
       <Text style={styles.dateLabel}>
         {label}
-        {optional && <Text style={styles.dateLabelOptional}> (optional)</Text>}
+        {required && <Text style={styles.requiredAsterisk}> *</Text>}
       </Text>
       <TouchableOpacity
         activeOpacity={0.7}
@@ -241,13 +259,23 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
           setShootPickerIndex(index);
           setShootPickerVisible(true);
         }}
-        style={styles.shootDateButton}
+        style={[styles.shootDateButton, { flex: 1.05 }]}
       >
         <Ionicons name="calendar-outline" size={14} color={Colors.textTertiary} />
         <Text style={[styles.shootDateText, !date && styles.shootDatePlaceholder]}>
-          {date ? formatDateDisplay(date) : 'Select date'}
+          {date ? formatDateDisplay(date) : 'Project date'}
         </Text>
       </TouchableOpacity>
+      <View style={{ flex: 1.35 }}>
+        <Input
+          label=""
+          value={shootLocations[index] ?? ''}
+          onChangeText={(val) => updateShootLocation(index, val)}
+          placeholder="Location for this date"
+          leftIcon="location-outline"
+          containerStyle={{ marginBottom: 0 }}
+        />
+      </View>
       {shootDates.length > 1 && (
         <TouchableOpacity
           activeOpacity={0.7}
@@ -255,33 +283,6 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
           style={styles.shootDateRemoveBtn}
         >
           <Ionicons name="close-circle-outline" size={18} color={Colors.error} />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
-  // ─── Render: Shoot location row ───────────────────────────────────────────
-
-  const renderLocationRow = (loc: string, index: number) => (
-    <View key={`loc-${index}`} style={styles.locationRow}>
-      <View style={styles.locationInputWrapper}>
-        <Ionicons name="location-outline" size={16} color={Colors.textTertiary} style={styles.locationIcon} />
-        <Input
-          label=""
-          value={loc}
-          onChangeText={(val) => updateLocation(index, val)}
-          placeholder={`Location ${index + 1} e.g., Ladakh`}
-          leftIcon={undefined}
-          containerStyle={styles.locationInput}
-        />
-      </View>
-      {shootLocations.length > 1 && (
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => removeLocation(index)}
-          style={styles.locationRemoveBtn}
-        >
-          <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
         </TouchableOpacity>
       )}
     </View>
@@ -335,14 +336,6 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
             required
           />
 
-          {/* Production House Name */}
-          <Input
-            label="Production House Name"
-            value={productionHouseName}
-            onChangeText={setProductionHouseName}
-            placeholder="e.g., Yash Raj Films"
-          />
-
           {/* Description */}
           <Input
             label="Project Description"
@@ -355,21 +348,12 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
           {/* Date fields */}
           {renderDateInput('Start Date', startDate, true, () => setStartPickerVisible(true))}
           {renderDateInput('End Date', endDate, true, () => setEndPickerVisible(true), undefined)}
-          {renderDateInput('Delivery Date', deliveryDate, true, () => setDeliveryPickerVisible(true))}
-
-          {/* Primary Location */}
-          <Input
-            label="Primary Location (City)"
-            value={locationCity}
-            onChangeText={setLocationCity}
-            placeholder="e.g., Mumbai"
-          />
 
           {/* Shoot Dates — REQUIRED */}
           <View style={styles.shootDatesSection}>
             <View style={styles.shootDatesHeader}>
               <Text style={styles.shootDatesLabel}>
-                Shoot Dates <Text style={styles.requiredAsterisk}>*</Text>
+                Project Dates <Text style={styles.requiredAsterisk}>*</Text>
               </Text>
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -381,22 +365,6 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
               </TouchableOpacity>
             </View>
             {shootDates.map((d, i) => renderShootDateRow(d, i))}
-          </View>
-
-          {/* Shoot Locations */}
-          <View style={styles.shootLocationsSection}>
-            <View style={styles.shootLocationsHeader}>
-              <Text style={styles.shootLocationsLabel}>Shoot Locations</Text>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={addLocation}
-                style={styles.addLocationBtn}
-              >
-                <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
-                <Text style={styles.addLocationText}>Add Location</Text>
-              </TouchableOpacity>
-            </View>
-            {shootLocations.map((loc, i) => renderLocationRow(loc, i))}
           </View>
 
           {/* Budget */}
@@ -426,16 +394,14 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
 
           <View style={styles.summaryRows}>
             <SummaryRow label="Project Name" value={title.trim() || 'Not set'} />
-            <SummaryRow label="Production House" value={productionHouseName.trim() || 'Not set'} />
             <SummaryRow label="Duration" value={duration} />
-            {filteredShootDates.length > 0 && (
+            {validDateLocationPairs.length > 0 && (
               <SummaryRow
-                label="Shoot Dates"
-                value={filteredShootDates.map((d) => formatDateDisplay(d)).join(', ')}
+                label="Project Dates"
+                value={validDateLocationPairs
+                  .map((p) => `${formatDateDisplay(p.date)} · ${p.location || 'TBD'}`)
+                  .join(', ')}
               />
-            )}
-            {filteredShootLocations.length > 0 && (
-              <SummaryRow label="Locations" value={filteredShootLocations.join(', ')} />
             )}
             {budget && !isNaN(parseFloat(budget)) && (
               <SummaryRow label="Budget" value={formatPaise(Math.round(parseFloat(budget)))} />
@@ -497,18 +463,6 @@ const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
           onChange={(_, selected) => {
             setEndPickerVisible(false);
             if (selected) setEndDate(toYMD(selected));
-          }}
-        />
-      )}
-
-      {deliveryPickerVisible && (
-        <DateTimePicker
-          value={parseYMD(deliveryDate) ?? parseYMD(endDate) ?? parseYMD(startDate) ?? new Date()}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          onChange={(_, selected) => {
-            setDeliveryPickerVisible(false);
-            if (selected) setDeliveryDate(toYMD(selected));
           }}
         />
       )}

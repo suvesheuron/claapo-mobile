@@ -3,16 +3,20 @@
  * Checks if the device has internet access and if the backend is reachable.
  */
 
-import NetInfo from '@react-native-community/netinfo';
-
 /**
  * Check if the device has internet connectivity.
  * Returns true if connected to WiFi or cellular data.
  */
 export async function hasInternetConnection(): Promise<boolean> {
   try {
-    const state = await NetInfo.fetch();
-    return state.isConnected ?? false;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch('https://clients3.google.com/generate_204', {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    return response.ok;
   } catch {
     return false;
   }
@@ -48,9 +52,8 @@ export async function getNetworkStatus(): Promise<{
   backendReachable: boolean;
 }> {
   try {
-    const state = await NetInfo.fetch();
-    const connected = state.isConnected ?? false;
-    
+    const connected = await hasInternetConnection();
+
     // Extract base URL from app config
     const Constants = require('expo-constants');
     const baseUrl = Constants.expoConfig?.extra?.apiBaseUrl ?? 'http://localhost:3000/v1';
@@ -58,7 +61,7 @@ export async function getNetworkStatus(): Promise<{
 
     return {
       connected,
-      type: connected ? state.type : null,
+      type: connected ? 'unknown' : null,
       backendReachable,
     };
   } catch {

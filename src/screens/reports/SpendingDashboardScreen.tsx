@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   FlatList,
   ActivityIndicator,
   StyleSheet,
+  TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,21 +17,17 @@ import { getInvoices } from '../../api/endpoints/invoices';
 import { formatPaise } from '../../utils/currency';
 import { useAuthStore } from '../../stores/authStore';
 import type { Invoice } from '../../types/models';
-
-interface SpendingStats {
-  totalSpent: number;
-  pendingPayments: number;
-}
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 export default function SpendingDashboardScreen() {
   const user = useAuthStore((s) => s.user);
-  const [stats, setStats] = useState<SpendingStats>({
-    totalSpent: 0,
-    pendingPayments: 0,
-  });
-  const [recentInvoices, setRecentInvoices] = useState<Invoice[]>([]);
+  const [allPayerInvoices, setAllPayerInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [showFromPicker, setShowFromPicker] = useState(false);
+  const [showToPicker, setShowToPicker] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -38,28 +36,8 @@ export default function SpendingDashboardScreen() {
       const allInvoices = await getInvoices();
       // Filter to only invoices where current user is the recipient (payer)
       const invoices = allInvoices.filter((inv) => inv.recipientUserId === user?.id);
+      setAllPayerInvoices(invoices);
 
-      const paid = invoices.filter((inv) => inv.status === 'paid');
-      const pending = invoices.filter(
-        (inv) => inv.status === 'sent' || inv.status === 'overdue',
-      );
-
-      setStats({
-        totalSpent: paid.reduce((sum, inv) => sum + inv.totalAmount, 0),
-        pendingPayments: pending.reduce(
-          (sum, inv) => sum + inv.totalAmount,
-          0,
-        ),
-      });
-
-      setRecentInvoices(
-        invoices
-          .sort(
-            (a, b) =>
-              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-          )
-          .slice(0, 10),
-      );
     } catch (err: any) {
       setError(err?.message ?? 'Failed to load data');
     } finally {
@@ -78,6 +56,53 @@ export default function SpendingDashboardScreen() {
     overdue: { text: Colors.warning, bg: Colors.warningLight },
     cancelled: { text: Colors.statusCancelled, bg: Colors.statusCancelledBg },
   };
+
+  const filteredInvoices = useMemo(() => {
+    const source = allPayerInvoices;
+    if (!dateFrom && !dateTo) {
+      return [...source]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 10);
+    }
+    return source
+      .filter((inv) => {
+      const ts = new Date(inv.createdAt).setHours(0, 0, 0, 0);
+      const from = dateFrom ? new Date(dateFrom + 'T00:00:00').getTime() : 0;
+      const to = dateTo ? new Date(dateTo + 'T23:59:59').getTime() : Infinity;
+      return ts >= from && ts <= to;
+    })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 10);
+  }, [allPayerInvoices, dateFrom, dateTo]);
+
+  const computedStats = useMemo(() => {
+    const scoped = (dateFrom || dateTo)
+      ? allPayerInvoices.filter((inv) => {
+          const ts = new Date(inv.createdAt).setHours(0, 0, 0, 0);
+          const from = dateFrom ? new Date(dateFrom + 'T00:00:00').getTime() : 0;
+          const to = dateTo ? new Date(dateTo + 'T23:59:59').getTime() : Infinity;
+          return ts >= from && ts <= to;
+        })
+      : allPayerInvoices;
+    const paid = scoped.filter((inv) => inv.status === 'paid');
+    const pending = scoped.filter((inv) => inv.status === 'sent' || inv.status === 'overdue');
+    return {
+      totalSpent: paid.reduce((sum, inv) => sum + inv.totalAmount, 0),
+      pendingPayments: pending.reduce((sum, inv) => sum + inv.totalAmount, 0),
+    };
+  }, [allPayerInvoices, dateFrom, dateTo]);
+
+  const projectWise = useMemo(() => {
+    const map = new Map<string, { project: string; count: number; total: number }>();
+    for (const inv of filteredInvoices) {
+      const key = inv.project?.title?.trim() || 'No project';
+      const cur = map.get(key) ?? { project: key, count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += inv.totalAmount;
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [filteredInvoices]);
 
   if (loading) {
     return (
@@ -102,7 +127,7 @@ export default function SpendingDashboardScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <FlatList
-        data={recentInvoices}
+        data={filteredInvoices}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={
           <>
@@ -114,7 +139,7 @@ export default function SpendingDashboardScreen() {
                 </View>
                 <Text style={styles.statLabel}>Total Spent</Text>
                 <Text style={styles.statValue}>
-                  {formatPaise(stats.totalSpent)}
+                  {formatPaise(computedStats.totalSpent)}
                 </Text>
               </Card>
               <Card style={styles.statCard}>
@@ -123,12 +148,46 @@ export default function SpendingDashboardScreen() {
                 </View>
                 <Text style={styles.statLabel}>Pending</Text>
                 <Text style={styles.statValue}>
-                  {formatPaise(stats.pendingPayments)}
+                  {formatPaise(computedStats.pendingPayments)}
                 </Text>
               </Card>
             </View>
 
             <Text style={styles.sectionTitle}>Recent Invoices</Text>
+            <View style={styles.dateFilterRow}>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => setShowFromPicker(true)}>
+                <Text style={styles.dateBtnLabel}>From</Text>
+                <Text style={styles.dateBtnValue}>{dateFrom || 'Select'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => setShowToPicker(true)}>
+                <Text style={styles.dateBtnLabel}>To</Text>
+                <Text style={styles.dateBtnValue}>{dateTo || 'Select'}</Text>
+              </TouchableOpacity>
+              {(dateFrom || dateTo) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                  style={styles.clearBtn}
+                >
+                  <Text style={styles.clearBtnText}>Clear</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Card style={styles.projectWiseCard}>
+              <Text style={styles.projectWiseTitle}>Project-wise</Text>
+              {projectWise.length === 0 ? (
+                <Text style={styles.projectWiseEmpty}>No data in selected range.</Text>
+              ) : (
+                projectWise.map((row) => (
+                  <View key={row.project} style={styles.projectWiseRow}>
+                    <Text style={styles.projectWiseProject}>{row.project}</Text>
+                    <Text style={styles.projectWiseAmount}>{formatPaise(row.total)} ({row.count})</Text>
+                  </View>
+                ))
+              )}
+            </Card>
           </>
         }
         renderItem={({ item }) => {
@@ -170,6 +229,36 @@ export default function SpendingDashboardScreen() {
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
       />
+      {showFromPicker && (
+        <DateTimePicker
+          value={dateFrom ? new Date(dateFrom + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(_, selected) => {
+            setShowFromPicker(false);
+            if (!selected) return;
+            const y = selected.getFullYear();
+            const m = String(selected.getMonth() + 1).padStart(2, '0');
+            const d = String(selected.getDate()).padStart(2, '0');
+            setDateFrom(`${y}-${m}-${d}`);
+          }}
+        />
+      )}
+      {showToPicker && (
+        <DateTimePicker
+          value={dateTo ? new Date(dateTo + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(_, selected) => {
+            setShowToPicker(false);
+            if (!selected) return;
+            const y = selected.getFullYear();
+            const m = String(selected.getMonth() + 1).padStart(2, '0');
+            const d = String(selected.getDate()).padStart(2, '0');
+            setDateTo(`${y}-${m}-${d}`);
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -224,6 +313,65 @@ const styles = StyleSheet.create({
     ...Typography.h3,
     color: Colors.text,
     marginBottom: Spacing.md,
+  },
+  dateFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  dateBtn: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.surface,
+  },
+  dateBtnLabel: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  dateBtnValue: {
+    ...Typography.captionBold,
+    color: Colors.text,
+  },
+  clearBtn: {
+    marginLeft: 'auto',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  clearBtnText: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  projectWiseCard: {
+    marginBottom: Spacing.md,
+  },
+  projectWiseTitle: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  projectWiseEmpty: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  projectWiseRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+  },
+  projectWiseProject: {
+    ...Typography.caption,
+    color: Colors.text,
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  projectWiseAmount: {
+    ...Typography.captionBold,
+    color: Colors.text,
   },
   invoiceCard: {
     marginBottom: Spacing.sm,

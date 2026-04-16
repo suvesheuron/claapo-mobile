@@ -8,7 +8,7 @@ import {
   RefreshControl,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { BookingRequest, BookingStatus } from '../../types/models';
@@ -102,6 +102,7 @@ interface Props {
 }
 
 const BookingsListScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
   const [bookings, setBookings] = useState<BookingRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,7 +281,7 @@ const BookingsListScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={
           filteredBookings.length === 0
             ? styles.emptyContainer
-            : styles.listContent
+            : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
         }
         refreshControl={
           <RefreshControl

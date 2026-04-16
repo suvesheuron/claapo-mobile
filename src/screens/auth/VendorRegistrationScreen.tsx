@@ -232,7 +232,7 @@ export default function VendorRegistrationScreen() {
 
           <View style={styles.loginRow}>
             <Text style={styles.loginText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+            <TouchableOpacity onPress={() => navigation.replace('Login')}>
               <Text style={styles.linkText}>Login</Text>
             </TouchableOpacity>
           </View>

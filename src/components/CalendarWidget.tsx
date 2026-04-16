@@ -35,7 +35,7 @@ const PROJECT_STATUS_COLORS: Record<string, { bg: string; border: string; text: 
   open:      { bg: '#DCFCE7', border: '#86EFAC', text: '#15803D', dot: '#16A34A', label: 'Open' },
   active:    { bg: '#FCD34D', border: '#D97706', text: '#78350F', dot: '#D97706', label: 'Ongoing' },
   in_progress: { bg: '#FCD34D', border: '#D97706', text: '#78350F', dot: '#D97706', label: 'Ongoing' },
-  completed: { bg: '#60A5FA', border: '#1D4ED8', text: '#0F1F4D', dot: '#1D4ED8', label: 'Completed' },
+  completed: { bg: Colors.primaryLight, border: '#8DB2FA', text: Colors.primaryDarker, dot: Colors.primary, label: 'Completed' },
   cancelled: { bg: '#FCA5A5', border: '#DC2626', text: '#7F1D1D', dot: '#DC2626', label: 'Cancelled' },
 };
 
@@ -52,11 +52,13 @@ const UNIQUE_STATUS_LEGEND = [
 ];
 
 // Color map for slot statuses - ONLY FOUR COLORS (for individual/vendor)
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  available: { bg: '#D1FAE5', text: '#065F46' },      // Green
-  ongoing: { bg: '#FEF3C7', text: '#92400E' },        // Yellow (darker shade)
-  completed: { bg: '#BFDBFE', text: '#1E40AF' },      // Blue (darker shade)
-  unavailable: { bg: '#FECACA', text: '#991B1B' },    // Red (darker shade)
+// `text` is used for the day number, `dot` is used for the small status dot + legend dot.
+const STATUS_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
+  // Match company calendar palette for consistency across roles.
+  available: { bg: '#DCFCE7', text: '#15803D', dot: '#16A34A' },      // Same as company "Open"
+  ongoing: { bg: '#FCD34D', text: '#78350F', dot: '#D97706' },        // Same as company "Ongoing"
+  completed: { bg: '#60A5FA', text: '#0F1F4D', dot: '#1D4ED8' },      // Same as company "Completed"
+  unavailable: { bg: '#FCA5A5', text: '#7F1D1D', dot: '#DC2626' },    // Same as company "Cancelled"
 };
 
 // Map all possible API status names to the four colors
@@ -111,11 +113,12 @@ function isToday(year: number, month: number, day: number): boolean {
 interface CalendarWidgetProps {
   onPressViewSchedule?: () => void;
   onDatePress?: (dateStr: string) => void;
+  notificationDates?: string[];
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export default function CalendarWidget({ onPressViewSchedule, onDatePress }: CalendarWidgetProps) {
+export default function CalendarWidget({ onPressViewSchedule, onDatePress, notificationDates = [] }: CalendarWidgetProps) {
   const now = new Date();
   const authUser = useAuthStore((s) => s.user);
   const userRole = authUser?.role?.toString().toLowerCase();
@@ -189,6 +192,11 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
     });
     return map;
   }, [projects]);
+
+  const notificationDateSet = useMemo(
+    () => new Set(notificationDates.map((d) => normalizeDateKey(d))),
+    [notificationDates],
+  );
 
   // Build day-to-projects map like web UI
   const dayProjectsMap = useMemo(() => {
@@ -276,6 +284,7 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
       const activityCount = projectActivityMap[dateStr] ?? 0;
       const isTodayDate = isToday(year, month, day);
       const dayProjects = dayProjectsMap[dateStr] || [];
+      const hasUnreadNotification = notificationDateSet.has(dateStr);
       // Primary project is the highest-priority non-cancelled project; fall back to first
       const primaryProject = dayProjects.find(p => p.status !== 'cancelled') ?? dayProjects[0] ?? null;
       const primaryProjectConfig = primaryProject ? PROJECT_STATUS_COLORS[primaryProject.status] ?? PROJECT_STATUS_COLORS.draft : null;
@@ -287,6 +296,7 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
       let textStyle = {};
       let projectTitleStyle = {};
       let isClickable = false;
+      let slotDotColor = Colors.text;
 
       if (isCompany) {
         // Company view: dates with projects get status-based colors
@@ -314,6 +324,7 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
         const colorConfig = STATUS_COLORS[mappedStatus];
         cellBgStyle = { backgroundColor: colorConfig.bg };
         textStyle = { color: colorConfig.text };
+        slotDotColor = colorConfig.dot;
         isClickable = true;
       }
 
@@ -350,12 +361,17 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
           )}
           {!isCompany && slot && (
             <View
-              style={[styles.statusDot, { backgroundColor: (textStyle as any).color || Colors.text }]}
+              style={[styles.statusDot, { backgroundColor: slotDotColor }]}
             />
           )}
           {isCompany && hasMultiple && (
             <View style={styles.multipleProjectsBadge}>
               <Text style={styles.multipleProjectsBadgeText}>{dayProjects.length}</Text>
+            </View>
+          )}
+          {hasUnreadNotification && (
+            <View style={styles.unreadNotificationDotOuter}>
+              <View style={styles.unreadNotificationDotInner} />
             </View>
           )}
           {isTodayDate && !primaryProjectConfig && isCompany && (
@@ -425,27 +441,27 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress }: Cal
                 {UNIQUE_STATUS_LEGEND.map((item) => (
                   <View key={item.key} style={styles.legendItem}>
                     <View style={[styles.legendDot, { backgroundColor: item.dot }]} />
-                    <Text style={styles.legendText}>{item.label}</Text>
+                    <Text style={[styles.legendText, styles.legendTextNeutral]}>{item.label}</Text>
                   </View>
                 ))}
               </>
             ) : (
               <>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.available.text }]} />
-                  <Text style={styles.legendText}>Available</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.available.dot }]} />
+                  <Text style={[styles.legendText, styles.legendTextNeutral]}>Available</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.ongoing.text }]} />
-                  <Text style={styles.legendText}>Ongoing</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.ongoing.dot }]} />
+                  <Text style={[styles.legendText, styles.legendTextNeutral]}>Ongoing</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.completed.text }]} />
-                  <Text style={styles.legendText}>Completed</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.completed.dot }]} />
+                  <Text style={[styles.legendText, styles.legendTextNeutral]}>Completed</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.unavailable.text }]} />
-                  <Text style={styles.legendText}>Unavailable</Text>
+                  <View style={[styles.legendDot, { backgroundColor: STATUS_COLORS.unavailable.dot }]} />
+                  <Text style={[styles.legendText, styles.legendTextNeutral]}>Unavailable</Text>
                 </View>
               </>
             )}
@@ -648,6 +664,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.surface,
   },
+  unreadNotificationDotOuter: {
+    position: 'absolute',
+    top: 2,
+    left: 2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: 'rgba(244, 15, 2, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadNotificationDotInner: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#F40F02',
+  },
   todayIndicator: {
     position: 'absolute',
     bottom: 3,
@@ -683,6 +716,9 @@ const styles = StyleSheet.create({
   },
   legendText: {
     ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  legendTextNeutral: {
     color: Colors.textSecondary,
   },
   viewAllButton: {

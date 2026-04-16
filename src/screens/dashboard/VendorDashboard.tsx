@@ -21,6 +21,8 @@ import { getMyEquipment } from '../../api/endpoints/equipment';
 import type { BookingRequest, VendorEquipment } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
 import DateDetailModal from '../../components/DateDetailModal';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { getConversations } from '../../api/endpoints/chat';
 
 // Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
 function normalizeDateOnly(input: string): string {
@@ -49,6 +51,7 @@ export default function VendorDashboard() {
   const [equipment, setEquipment] = useState<VendorEquipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
+  const [unreadShootDates, setUnreadShootDates] = useState<string[]>([]);
 
   // Date detail modal state
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -86,15 +89,33 @@ export default function VendorDashboard() {
     }
   }, []);
 
+  const fetchUnreadShootDates = useCallback(async () => {
+    try {
+      const conversations = await getConversations(100);
+      const dates = new Set<string>();
+      conversations.forEach((conv) => {
+        if ((conv.unreadCount ?? 0) <= 0) return;
+        conv.project?.shootDates?.forEach((d) => {
+          const key = normalizeDateOnly(d);
+          if (key) dates.add(key);
+        });
+      });
+      setUnreadShootDates(Array.from(dates));
+    } catch {
+      setUnreadShootDates([]);
+    }
+  }, []);
+
   useEffect(() => {
     fetchData();
-  }, [fetchData]);
+    fetchUnreadShootDates();
+  }, [fetchData, fetchUnreadShootDates]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchData();
+    await Promise.all([fetchData(), fetchUnreadShootDates()]);
     setRefreshing(false);
-  }, [fetchData]);
+  }, [fetchData, fetchUnreadShootDates]);
 
   const activeBookings = bookings.filter((b) => b.status === 'accepted' || b.status === 'locked');
   const pendingBookings = bookings.filter((b) => b.status === 'pending').slice(0, 5);
@@ -204,8 +225,17 @@ export default function VendorDashboard() {
     navigation.navigate('Bookings', { screen: 'BookingDetail', params: { bookingId: booking.id, requestCancel: true } });
   };
 
-  const handleOpenChat = (userId: string, userName: string) => {
-    navigation.navigate('Chat', { screen: 'ChatScreen', params: { userId, userName } });
+  const handleOpenChat = (
+    userId: string,
+    displayName: string,
+    context?: { projectId?: string; projectTitle?: string },
+  ) => {
+    navigateToChatThread(navigation, {
+      userId,
+      displayName,
+      projectId: context?.projectId,
+      projectTitle: context?.projectTitle,
+    });
   };
 
   const handleViewInvoice = (invoiceId: string) => {
@@ -295,6 +325,7 @@ export default function VendorDashboard() {
         <CalendarWidget
           onPressViewSchedule={() => navigation.navigate('Availability')}
           onDatePress={handleDatePress}
+          notificationDates={unreadShootDates}
         />
       </View>
 
@@ -428,7 +459,7 @@ export default function VendorDashboard() {
         </ScrollView>
       </View>
 
-      <View style={{ height: 90 }} />
+      <View style={{ height: 90 + insets.bottom }} />
 
       {/* Date Detail Modal */}
       <DateDetailModal

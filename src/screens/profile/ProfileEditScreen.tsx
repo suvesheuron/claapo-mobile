@@ -58,6 +58,7 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [ifscCode, setIfscCode] = useState('');
   const [bankName, setBankName] = useState('');
+  const [upiId, setUpiId] = useState('');
 
   // Company / Vendor fields
   const [companyName, setCompanyName] = useState('');
@@ -78,6 +79,7 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [bankAccountNumberComp, setBankAccountNumberComp] = useState('');
   const [ifscCodeComp, setIfscCodeComp] = useState('');
   const [bankNameComp, setBankNameComp] = useState('');
+  const [upiIdComp, setUpiIdComp] = useState('');
 
   // Social links for Company/Vendor
   const [linkedinUrlComp, setLinkedinUrlComp] = useState('');
@@ -122,6 +124,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         setBankAccountNumber(p.bankAccountNumber ?? '');
         setIfscCode(p.ifscCode ?? '');
         setBankName(p.bankName ?? '');
+        setUpiId(p.upiId ?? '');
         setAvatarUri(p.avatarKey ?? undefined);
       } else if (role === 'company' && data.companyProfile) {
         const p = data.companyProfile;
@@ -142,6 +145,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         setBankAccountNumberComp(p.bankAccountNumber ?? '');
         setIfscCodeComp(p.ifscCode ?? '');
         setBankNameComp(p.bankName ?? '');
+        setUpiIdComp(p.upiId ?? '');
         setGstNumber(p.gstNumber ?? '');
         setIsGstVerified(!!p.isGstVerified);
         setVimeoUrl(p.vimeoUrl ?? '');
@@ -168,6 +172,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         setBankAccountNumberComp(p.bankAccountNumber ?? '');
         setIfscCodeComp(p.ifscCode ?? '');
         setBankNameComp(p.bankName ?? '');
+        setUpiIdComp(p.upiId ?? '');
         setGstNumber(p.gstNumber ?? '');
         setIsGstVerified(!!p.isGstVerified);
         setVimeoUrl(p.vimeoUrl ?? '');
@@ -210,6 +215,7 @@ export default function ProfileEditScreen({ navigation }: any) {
           bankAccountNumber: bankAccountNumber.trim() || null,
           ifscCode: ifscCode.trim() || null,
           bankName: bankName.trim() || null,
+          upiId: upiId.trim() || null,
         });
       } else if (role === 'company') {
         await api.patch('/profile/company', {
@@ -227,11 +233,13 @@ export default function ProfileEditScreen({ navigation }: any) {
           imdbUrl: imdbUrlComp.trim() || null,
           bio: bio.trim() || null,
           aboutUs: aboutUs.trim() || null,
+          gstNumber: gstNumber.trim() || null,
           panNumber: panNumberComp.trim() || null,
           bankAccountName: bankAccountNameComp.trim() || null,
           bankAccountNumber: bankAccountNumberComp.trim() || null,
           ifscCode: ifscCodeComp.trim() || null,
           bankName: bankNameComp.trim() || null,
+          upiId: upiIdComp.trim() || null,
         });
       } else if (role === 'vendor') {
         await api.patch('/profile/vendor', {
@@ -254,6 +262,7 @@ export default function ProfileEditScreen({ navigation }: any) {
           bankAccountNumber: bankAccountNumberComp.trim() || null,
           ifscCode: ifscCodeComp.trim() || null,
           bankName: bankNameComp.trim() || null,
+          upiId: upiIdComp.trim() || null,
         });
       }
 
@@ -639,6 +648,12 @@ export default function ProfileEditScreen({ navigation }: any) {
                 placeholder="e.g. SBIN0001234"
                 maxLength={11}
               />
+              <Input
+                label="UPI ID"
+                value={upiId}
+                onChangeText={setUpiId}
+                placeholder="e.g. name@upi"
+              />
             </Card>
           </>
         )}
@@ -839,24 +854,27 @@ export default function ProfileEditScreen({ navigation }: any) {
                 onChangeText={setBankNameComp}
                 placeholder="e.g. State Bank of India"
               />
+              <Input
+                label="UPI ID"
+                value={upiIdComp}
+                onChangeText={setUpiIdComp}
+                placeholder="e.g. company@upi"
+              />
             </Card>
 
             <Input
               label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
               value={gstNumber}
-              onChangeText={isGstVerified ? () => {} : (t) => setGstNumber(t.toUpperCase())}
-              editable={!isGstVerified}
-              placeholder={isGstVerified ? 'Contact admin to change' : 'e.g. 27ABCDE1234F1Z5'}
+              onChangeText={(t) => setGstNumber(t.toUpperCase())}
+              placeholder="e.g. 27ABCDE1234F1Z5"
               maxLength={15}
               leftIcon="shield-checkmark-outline"
             />
-            {!isGstVerified && (
-              <Text style={styles.helpText}>
-                {gstNumber
-                  ? 'GST number will be verified by admin after saving'
-                  : 'GST number is optional. Contact admin for verification after submission'}
-              </Text>
-            )}
+            <Text style={styles.helpText}>
+              {gstNumber
+                ? 'GST number will be verified by admin after saving'
+                : 'GST number is optional. Add it if your company is registered'}
+            </Text>
             {isGstVerified && (
               <View style={styles.verifiedBadge}>
                 <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
@@ -878,29 +896,6 @@ export default function ProfileEditScreen({ navigation }: any) {
               placeholder="Tell us about your company"
               multiline
             />
-
-            <Input
-              label={isGstVerified ? 'GST Number (Verified)' : 'GST Number'}
-              value={gstNumber}
-              onChangeText={isGstVerified ? () => {} : (t) => setGstNumber(t.toUpperCase())}
-              editable={!isGstVerified}
-              placeholder={isGstVerified ? 'Contact admin to change' : 'e.g. 27ABCDE1234F1Z5'}
-              maxLength={15}
-              leftIcon="shield-checkmark-outline"
-            />
-            {!isGstVerified && (
-              <Text style={styles.helpText}>
-                {gstNumber
-                  ? 'GST number will be verified by admin after saving'
-                  : 'GST number is optional. Contact admin for verification after submission'}
-              </Text>
-            )}
-            {isGstVerified && (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-                <Text style={styles.verifiedText}>Verified by Admin</Text>
-              </View>
-            )}
 
             {/* Change Password Section */}
             <Card style={styles.passwordCard}>
@@ -1140,6 +1135,12 @@ export default function ProfileEditScreen({ navigation }: any) {
                 value={bankNameComp}
                 onChangeText={setBankNameComp}
                 placeholder="e.g. State Bank of India"
+              />
+              <Input
+                label="UPI ID"
+                value={upiIdComp}
+                onChangeText={setUpiIdComp}
+                placeholder="e.g. vendor@upi"
               />
             </Card>
 

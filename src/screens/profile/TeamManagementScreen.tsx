@@ -871,7 +871,7 @@ export default function TeamManagementScreen() {
                   <Text style={styles.viewSectionLabel}>Assigned Projects</Text>
                   {viewingUser.assignedProjects && viewingUser.assignedProjects.length > 0 ? (
                     <View style={styles.projectList}>
-                      {viewingUser.assignedProjects.map((proj) => (
+                      {viewingUser.assignedProjects.map((proj: { id: string; title: string }) => (
                         <View key={proj.id} style={styles.projectItem}>
                           <Ionicons name="folder-outline" size={16} color={Colors.primary} />
                           <Text style={styles.projectItemText} numberOfLines={1}>

@@ -8,8 +8,9 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useToast } from '../../contexts/ToastContext';
@@ -19,20 +20,32 @@ import {
   getConversations,
   type ConversationListItem,
 } from '../../api/endpoints/chat';
+import { getProjectsWithStats, type ProjectWithStats } from '../../api/endpoints/projects';
+import { useAuthStore } from '../../stores/authStore';
 import { timeSince } from '../../utils/date';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 type FilterTab = 'all' | 'unread';
 
 const ConversationsListScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
+  const currentUser = useAuthStore((s) => s.user);
+  const isCompanyUser = currentUser?.role === 'company';
 
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
+  const [projects, setProjects] = useState<ProjectWithStats[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [showFromPicker, setShowFromPicker] = useState(false);
+  const [showToPicker, setShowToPicker] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
 
   // ── Fetch conversations ─────────────────────────────────────────────────
@@ -40,7 +53,10 @@ const ConversationsListScreen: React.FC = () => {
   const fetchConversations = useCallback(async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
     try {
-      const data = await getConversations(100);
+      const data = await getConversations(
+        100,
+        isCompanyUser ? (selectedProjectId ?? undefined) : undefined,
+      );
       setConversations(data);
     } catch (err: any) {
       toast.show({
@@ -52,7 +68,25 @@ const ConversationsListScreen: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
+  }, [selectedProjectId, isCompanyUser]);
+
+  const fetchProjects = useCallback(async () => {
+    try {
+      const data = await getProjectsWithStats(100);
+      setProjects(data);
+    } catch {
+      setProjects([]);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!isCompanyUser) {
+      setProjects([]);
+      setSelectedProjectId(null);
+      return;
+    }
+    fetchProjects();
+  }, [fetchProjects, isCompanyUser]);
 
   useEffect(() => {
     fetchConversations();
@@ -60,14 +94,25 @@ const ConversationsListScreen: React.FC = () => {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    fetchConversations(true);
-  }, [fetchConversations]);
+    Promise.all([fetchConversations(true), fetchProjects()]).finally(() => {
+      setRefreshing(false);
+    });
+  }, [fetchConversations, fetchProjects]);
 
   // ── Filter & search ────────────────────────────────────────────────────
 
   const filteredConversations = conversations.filter((conv) => {
     // Tab filter
     if (activeTab === 'unread' && conv.unreadCount === 0) return false;
+    // Date range filter
+    if (dateFrom || dateTo) {
+      const ts = conv.lastMessage?.createdAt ?? conv.lastMessageAt;
+      if (!ts) return false;
+      const convDate = new Date(ts).setHours(0, 0, 0, 0);
+      const from = dateFrom ? new Date(dateFrom + 'T00:00:00').getTime() : 0;
+      const to = dateTo ? new Date(dateTo + 'T23:59:59').getTime() : Infinity;
+      if (convDate < from || convDate > to) return false;
+    }
     // Search filter
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -94,14 +139,17 @@ const ConversationsListScreen: React.FC = () => {
   // ── Navigate to chat ──────────────────────────────────────────────────
 
   const openChat = (conv: ConversationListItem) => {
+    setConversations((prev) =>
+      prev.map((item) => (item.id === conv.id ? { ...item, unreadCount: 0 } : item)),
+    );
     navigation.navigate('ChatScreen', {
       userId: conv.otherUser.id,
       displayName: conv.otherUser.displayName,
       avatarUrl: conv.otherUser.avatarUrl,
       role: conv.otherUser.role,
       companyName: conv.otherUser.companyName,
-      projectId: conv.project?.id,
-      projectTitle: conv.project?.title,
+      projectId: selectedProjectId ?? conv.project?.id,
+      projectTitle: conv.project?.title ?? projects.find((p) => p.id === selectedProjectId)?.title,
     });
   };
 
@@ -223,7 +271,7 @@ const ConversationsListScreen: React.FC = () => {
         <Text style={styles.emptySubtitle}>
           {activeTab === 'unread'
             ? 'You\'re all caught up!'
-            : 'Start a conversation from a booking or profile'}
+            : 'Inquiry and booking chats will appear here'}
         </Text>
       </View>
     );
@@ -236,7 +284,20 @@ const ConversationsListScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
-          <Text style={styles.headerTitle}>Chats</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            {isCompanyUser && selectedProjectId ? (
+              <TouchableOpacity
+                onPress={() => setSelectedProjectId(null)}
+                activeOpacity={0.7}
+                style={{ marginRight: Spacing.sm, paddingVertical: 2 }}
+              >
+                <Ionicons name="arrow-back" size={20} color={Colors.text} />
+              </TouchableOpacity>
+            ) : null}
+            <Text style={styles.headerTitle}>
+              {isCompanyUser && selectedProjectId ? 'Project Chats' : 'Chats'}
+            </Text>
+          </View>
           <TouchableOpacity
             style={styles.headerIconBtn}
             onPress={toggleSearch}
@@ -298,10 +359,74 @@ const ConversationsListScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* Date range filters */}
+        <View style={styles.dateFilterRow}>
+          <TouchableOpacity style={styles.dateFilterBtn} onPress={() => setShowFromPicker(true)} activeOpacity={0.7}>
+            <Text style={styles.dateFilterLabel}>From</Text>
+            <Text style={styles.dateFilterValue}>
+              {dateFrom ? new Date(dateFrom + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Select'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.dateFilterBtn} onPress={() => setShowToPicker(true)} activeOpacity={0.7}>
+            <Text style={styles.dateFilterLabel}>To</Text>
+            <Text style={styles.dateFilterValue}>
+              {dateTo ? new Date(dateTo + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Select'}
+            </Text>
+          </TouchableOpacity>
+          {(dateFrom || dateTo) && (
+            <TouchableOpacity
+              onPress={() => {
+                setDateFrom('');
+                setDateTo('');
+              }}
+              style={styles.clearDateBtn}
+            >
+              <Text style={styles.clearDateText}>Clear</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
-      {/* Content */}
-      {loading && !refreshing ? (
+      {/* Project picker view */}
+      {isCompanyUser && !selectedProjectId ? (
+        <FlatList
+          data={projects}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={projects.length ? styles.listContent : styles.listEmptyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={Colors.primary}
+              colors={[Colors.primary]}
+            />
+          }
+          renderItem={({ item }) => {
+            const count = item.conversationCount ?? 0;
+            return (
+              <TouchableOpacity
+                style={styles.conversationItem}
+                activeOpacity={count > 0 ? 0.7 : 1}
+                onPress={() => {
+                  if (count > 0) setSelectedProjectId(item.id);
+                }}
+              >
+                <View style={[styles.unreadBadge, { backgroundColor: Colors.primaryLight }]}>
+                  <Ionicons name="chatbubbles-outline" size={14} color={Colors.primary} />
+                </View>
+                <View style={styles.conversationContent}>
+                  <Text style={styles.displayName} numberOfLines={1}>{item.title}</Text>
+                  <Text style={styles.messagePreview} numberOfLines={1}>
+                    {count > 0 ? `${count} chats` : 'No conversations yet'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={renderEmpty}
+        />
+      ) : loading && !refreshing ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>
@@ -314,7 +439,7 @@ const ConversationsListScreen: React.FC = () => {
           contentContainerStyle={
             filteredConversations.length === 0
               ? styles.listEmptyContent
-              : styles.listContent
+              : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
           }
           refreshControl={
             <RefreshControl
@@ -325,6 +450,37 @@ const ConversationsListScreen: React.FC = () => {
             />
           }
           showsVerticalScrollIndicator={false}
+        />
+      )}
+
+      {showFromPicker && (
+        <DateTimePicker
+          value={dateFrom ? new Date(dateFrom + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(_, selected) => {
+            setShowFromPicker(false);
+            if (!selected) return;
+            const y = selected.getFullYear();
+            const m = String(selected.getMonth() + 1).padStart(2, '0');
+            const d = String(selected.getDate()).padStart(2, '0');
+            setDateFrom(`${y}-${m}-${d}`);
+          }}
+        />
+      )}
+      {showToPicker && (
+        <DateTimePicker
+          value={dateTo ? new Date(dateTo + 'T00:00:00') : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(_, selected) => {
+            setShowToPicker(false);
+            if (!selected) return;
+            const y = selected.getFullYear();
+            const m = String(selected.getMonth() + 1).padStart(2, '0');
+            const d = String(selected.getDate()).padStart(2, '0');
+            setDateTo(`${y}-${m}-${d}`);
+          }}
         />
       )}
     </SafeAreaView>
@@ -397,6 +553,42 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   tabTextActive: {
+    color: Colors.primary,
+  },
+  dateFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.sm,
+  },
+  dateFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  dateFilterLabel: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  dateFilterValue: {
+    ...Typography.small,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  clearDateBtn: {
+    marginLeft: 'auto',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  clearDateText: {
+    ...Typography.captionBold,
     color: Colors.primary,
   },
 

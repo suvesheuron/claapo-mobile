@@ -13,15 +13,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
-import { AvailabilitySlot, SlotStatus, BookingWithDetails } from '../../types/models';
+import { AvailabilitySlot, SlotStatus, BookingWithDetails, User, Project } from '../../types/models';
 import {
   getMyAvailability,
   getUserAvailability,
   updateAvailabilityBulk,
   AvailabilityWithBookings,
 } from '../../api/endpoints/availability';
+import { getProjects } from '../../api/endpoints/projects';
+import { sendMessageToProjectUser } from '../../api/endpoints/chat';
+import { getConversations } from '../../api/endpoints/chat';
 import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
+import BookingRequestModal from '../bookings/BookingRequestModal';
+import InquiryRequestModal from '../../components/InquiryRequestModal';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -157,6 +163,39 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
   const isCompany = userRole === 'company';
   const targetUserId: string | undefined = route?.params?.userId;
   const targetUserName: string | undefined = route?.params?.displayName;
+  const targetUserAvatar: string | undefined = route?.params?.avatarUrl;
+  const targetUserRole: string | undefined = route?.params?.role;
+
+  // Booking modal state
+  const [bookingModalVisible, setBookingModalVisible] = useState(false);
+  const [targetUserForBooking, setTargetUserForBooking] = useState<User | null>(null);
+  const [userProjects, setUserProjects] = useState<Project[]>([]);
+  const [bookingPrefillDates, setBookingPrefillDates] = useState<string[]>([]);
+
+  // Inquiry modal state
+  const [inquiryModalVisible, setInquiryModalVisible] = useState(false);
+  const [inquiryUserId, setInquiryUserId] = useState<string>('');
+  const [inquiryDate, setInquiryDate] = useState<string>('');
+  const [unreadShootDates, setUnreadShootDates] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isCompany || !targetUserId) return;
+    setTargetUserForBooking((prev) => {
+      if (prev?.id === targetUserId) return prev;
+      return {
+        id: targetUserId,
+        email: '',
+        role: (targetUserRole as any) ?? 'individual',
+        individualProfile: {
+          displayName: targetUserName ?? 'User',
+          avatarKey: targetUserAvatar ?? null,
+          skills: [],
+          genres: [],
+          isAvailable: true,
+        },
+      } as unknown as User;
+    });
+  }, [isCompany, targetUserAvatar, targetUserId, targetUserName, targetUserRole]);
 
   // Auto-open modal if selectedDate passed from navigation
   useEffect(() => {
@@ -202,10 +241,31 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [year, month, isCompany, targetUserId]);
 
+  const fetchUnreadShootDates = useCallback(async () => {
+    if (isCompany) {
+      setUnreadShootDates(new Set());
+      return;
+    }
+    try {
+      const conversations = await getConversations(100);
+      const dates = new Set<string>();
+      conversations.forEach((conv) => {
+        if ((conv.unreadCount ?? 0) <= 0) return;
+        conv.project?.shootDates?.forEach((d) => {
+          const key = normalizeDateKey(d);
+          if (key) dates.add(key);
+        });
+      });
+      setUnreadShootDates(dates);
+    } catch {
+      setUnreadShootDates(new Set());
+    }
+  }, [isCompany]);
+
   useEffect(() => {
     setLoading(true);
-    fetchAvailability().finally(() => setLoading(false));
-  }, [fetchAvailability]);
+    Promise.all([fetchAvailability(), fetchUnreadShootDates()]).finally(() => setLoading(false));
+  }, [fetchAvailability, fetchUnreadShootDates]);
 
   // ── Month navigation ─────────────────────────────────────────────────────
 
@@ -276,16 +336,16 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // ── Navigation helpers ───────────────────────────────────────────────────
 
-  const handleOpenChat = (otherUserId: string, otherUserName: string) => {
-    // Navigate to Chat screen through proper tab navigation
-    // FIX: ChatScreen expects 'displayName' not 'userName' in params
-    // Navigate to Chat tab first, then to ChatScreen within that stack
-    navigation.getParent()?.navigate('Chat', {
-      screen: 'ChatScreen',
-      params: {
-        userId: otherUserId,
-        displayName: otherUserName || 'Company',
-      },
+  const handleOpenChat = (
+    otherUserId: string,
+    otherUserName: string,
+    context?: { projectId?: string; projectTitle?: string },
+  ) => {
+    navigateToChatThread(navigation, {
+      userId: otherUserId,
+      displayName: otherUserName || 'Company',
+      projectId: context?.projectId,
+      projectTitle: context?.projectTitle,
     });
   };
 
@@ -323,6 +383,88 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
         },
       ]
     );
+  };
+
+  // ── Booking modal handler ────────────────────────────────────────────────
+
+  const handleOpenBookingModal = async (user: User, prefillDates: string[] = []) => {
+    if (userRole !== 'company') {
+      Alert.alert('Not available', 'Only company accounts can send booking requests.');
+      return;
+    }
+    try {
+      const projects = await getProjects();
+      const activeProjects = projects.filter(
+        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+      );
+      if (activeProjects.length === 0) {
+        Alert.alert('No projects', 'Please create a project first before booking.');
+        return;
+      }
+      setUserProjects(activeProjects);
+      setTargetUserForBooking(user);
+      setBookingPrefillDates(prefillDates);
+      setBookingModalVisible(true);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to load projects');
+    }
+  };
+
+  // ── Inquiry chat handler ─────────────────────────────────────────────────
+
+  const handleOpenInquiryChat = async (otherUserId: string, dateKey: string) => {
+    try {
+      // Fetch projects for inquiry
+      const projects = await getProjects();
+      const activeProjects = projects.filter(
+        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+      );
+
+      if (activeProjects.length === 0) {
+        Alert.alert('No projects', 'Please create a project first before sending an inquiry.');
+        return;
+      }
+
+      setUserProjects(activeProjects as Project[]);
+      setInquiryUserId(otherUserId);
+      setInquiryDate(dateKey);
+      setInquiryModalVisible(true);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Failed to load projects.');
+    }
+  };
+
+  const handleSendInquiry = async (projectId: string) => {
+    if (!inquiryUserId || !inquiryDate) return;
+
+    // Find project name
+    const project = userProjects.find((p) => p.id === projectId);
+    const projectName = project?.title || 'a project';
+
+    // Format the inquiry date
+    const inquiryDateFormatted = new Date(inquiryDate + 'T00:00:00').toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'long',
+    });
+
+    // Format inquiry message
+    const inquiryMessage = `Hi, hope you're doing well :)
+
+We're working on ${projectName}. The shoot is planned for ${inquiryDateFormatted}. Just wanted to check if you'd be interested in being a part of it?`;
+
+    // Send inquiry message in project-scoped conversation
+    await sendMessageToProjectUser(projectId, inquiryUserId, inquiryMessage);
+
+    // Close modal
+    setInquiryModalVisible(false);
+    setInquiryUserId('');
+    setInquiryDate('');
+
+    // Navigate to chat
+    handleOpenChat(inquiryUserId, targetUserName || 'User', {
+      projectId,
+      projectTitle: project?.title,
+    });
   };
 
   // ── Selected slot info ───────────────────────────────────────────────────
@@ -470,6 +612,7 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
             const colorSet = status ? STATUS_COLORS[status] : null;
             const todayFlag = isToday(year, month, day);
             const hasBooking = !!bookingDetails[dateStr];
+            const hasUnreadShootNotification = unreadShootDates.has(dateStr);
 
             return (
               <TouchableOpacity
@@ -501,6 +644,11 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                 {hasBooking && (
                   <View style={styles.bookingIndicator}>
                     <Ionicons name="briefcase" size={10} color={Colors.primary} />
+                  </View>
+                )}
+                {hasUnreadShootNotification && (
+                  <View style={styles.unreadNotificationDotOuter}>
+                    <View style={styles.unreadNotificationDotInner} />
                   </View>
                 )}
               </TouchableOpacity>
@@ -761,11 +909,40 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
                 </Text>
               </View>
             ) : isCompany && !selectedBooking ? (
-              <View style={styles.modalInfoSection}>
-                <Text style={styles.modalInfoLabel}>
-                  Company accounts can only view calendar. Blocking/unblocking is available for individual/vendor accounts.
-                </Text>
-              </View>
+              <>
+                {/* Chat and Book Crew buttons for company viewing available dates */}
+                <View style={styles.actionButtons}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => {
+                      setModalVisible(false);
+                      if (selectedDate && targetUserId) {
+                        handleOpenInquiryChat(targetUserId, selectedDate);
+                      }
+                    }}
+                  >
+                    <Ionicons name="chatbubbles-outline" size={20} color={Colors.primary} />
+                    <Text style={styles.actionButtonText}>Chat</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => {
+                      setModalVisible(false);
+                      // Navigate to booking request
+                      if (targetUserForBooking) {
+                        handleOpenBookingModal(
+                          targetUserForBooking,
+                          selectedDate ? [selectedDate] : [],
+                        );
+                      }
+                    }}
+                  >
+                    <Ionicons name="calendar-outline" size={20} color={Colors.primary} />
+                    <Text style={styles.actionButtonText}>Book Crew</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
             ) : selectedSlot?.status === 'blocked' && !selectedBooking ? (
               <>
                 <TouchableOpacity
@@ -825,6 +1002,44 @@ const AvailabilityScreen: React.FC<Props> = ({ route, navigation }) => {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      {/* Booking Request Modal */}
+      {targetUserForBooking && (
+        <BookingRequestModal
+          visible={bookingModalVisible}
+          onClose={() => {
+            setBookingModalVisible(false);
+            setTargetUserForBooking(null);
+            setBookingPrefillDates([]);
+          }}
+          targetUser={targetUserForBooking}
+          projects={userProjects}
+          initialShootDates={bookingPrefillDates}
+          onSuccess={() => {
+            setBookingModalVisible(false);
+            setTargetUserForBooking(null);
+            setBookingPrefillDates([]);
+            // Refresh availability after booking
+            fetchAvailability();
+          }}
+        />
+      )}
+
+      {/* Inquiry Request Modal */}
+      <InquiryRequestModal
+        visible={inquiryModalVisible}
+        onClose={() => {
+          setInquiryModalVisible(false);
+          setInquiryUserId('');
+          setInquiryDate('');
+        }}
+        targetUserId={inquiryUserId}
+        targetName={targetUserName || 'User'}
+        selectedDate={inquiryDate}
+        projects={userProjects}
+        projectsLoading={userProjects.length === 0}
+        onSendInquiry={handleSendInquiry}
+      />
     </SafeAreaView>
   );
 };
@@ -978,6 +1193,23 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 10,
     padding: 2,
+  },
+  unreadNotificationDotOuter: {
+    position: 'absolute',
+    top: 2,
+    left: 2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: 'rgba(244, 15, 2, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadNotificationDotInner: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#F40F02',
   },
 
   // Legend

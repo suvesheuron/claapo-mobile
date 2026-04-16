@@ -16,6 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { Project } from '../../types/models';
 import { getProjectDetail, deleteProject } from '../../api/endpoints/projects';
+import { listSubUsers, type SubUser } from '../../api/endpoints/profile';
 import { api } from '../../api/client';
 import { formatPaise } from '../../utils/currency';
 import Card from '../../components/ui/Card';
@@ -27,6 +28,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
 import { getOutgoingBookings, lockBooking, lockAllProjectBookings, cancelBooking } from '../../api/endpoints/bookings';
 import type { BookingRequest } from '../../types/models';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-IN', {
@@ -56,6 +58,7 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const [lockingAll, setLockingAll] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [assignedSubUsers, setAssignedSubUsers] = useState<SubUser[]>([]);
 
   // Edit / Delete / Activate / Complete
   const [deletingProject, setDeletingProject] = useState(false);
@@ -113,14 +116,31 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     fetchOutgoing();
   }, [fetchOutgoing]);
 
+  const fetchAssignedSubUsers = useCallback(async () => {
+    if (userRole !== 'company' || !projectId) return;
+    try {
+      const all = await listSubUsers();
+      const assigned = all.filter((u) =>
+        (u.assignedProjects ?? []).some((p) => p.id === projectId),
+      );
+      setAssignedSubUsers(assigned);
+    } catch {
+      setAssignedSubUsers([]);
+    }
+  }, [projectId, userRole]);
+
+  useEffect(() => {
+    fetchAssignedSubUsers();
+  }, [fetchAssignedSubUsers]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.allSettled([fetchProject(), fetchOutgoing()]);
+      await Promise.allSettled([fetchProject(), fetchOutgoing(), fetchAssignedSubUsers()]);
     } finally {
       setRefreshing(false);
     }
-  }, [fetchProject, fetchOutgoing]);
+  }, [fetchProject, fetchOutgoing, fetchAssignedSubUsers]);
 
   // Refresh when coming back to this screen after accepting bookings elsewhere.
   useFocusEffect(
@@ -131,8 +151,17 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   );
 
   if (!projectId && !projectParam) {
-    if (navigation?.canGoBack?.()) navigation.goBack();
-    return null;
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <EmptyState
+          icon="folder-open-outline"
+          title="Project unavailable"
+          subtitle="This project could not be opened."
+          actionLabel="Go to Projects"
+          onAction={() => navigation.navigate('ProjectsList')}
+        />
+      </SafeAreaView>
+    );
   }
 
   if (loading) {
@@ -474,6 +503,28 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
           </View>
 
+          {userRole === 'company' && (
+            <View style={styles.detailRow}>
+              <View style={styles.detailIcon}>
+                <Ionicons
+                  name="people-outline"
+                  size={18}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.detailContent}>
+                <Text style={styles.detailLabel}>Project Assigned To</Text>
+                <Text style={styles.detailValue}>
+                  {assignedSubUsers.length
+                    ? assignedSubUsers
+                        .map((u) => u.email.split('@')[0] || u.email)
+                        .join(', ')
+                    : '--'}
+                </Text>
+              </View>
+            </View>
+          )}
+
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
               <Ionicons
@@ -571,15 +622,15 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                         <TouchableOpacity
                           style={styles.iconBtn}
                           onPress={() =>
-                            navigation.navigate('Chat', {
-                              screen: 'ChatScreen',
-                              params: {
-                                userId: b.target?.id,
-                                displayName: getMemberName(b),
-                                avatarUrl: getMemberAvatar(b),
-                                role: b.target?.role,
-                                companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
-                              },
+                            b.target?.id &&
+                            navigateToChatThread(navigation, {
+                              userId: b.target.id,
+                              displayName: getMemberName(b),
+                              avatarUrl: getMemberAvatar(b),
+                              role: b.target?.role,
+                              companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
+                              projectId: projectId ?? project.id,
+                              projectTitle: project.title,
                             })
                           }
                           activeOpacity={0.7}
@@ -703,15 +754,15 @@ const ProjectDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                         <TouchableOpacity
                           style={styles.iconBtn}
                           onPress={() =>
-                            navigation.navigate('Chat', {
-                              screen: 'ChatScreen',
-                              params: {
-                                userId: b.target?.id,
-                                displayName: getMemberName(b),
-                                avatarUrl: getMemberAvatar(b),
-                                role: b.target?.role,
-                                companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
-                              },
+                            b.target?.id &&
+                            navigateToChatThread(navigation, {
+                              userId: b.target.id,
+                              displayName: getMemberName(b),
+                              avatarUrl: getMemberAvatar(b),
+                              role: b.target?.role,
+                              companyName: b.target?.individualProfile?.displayName ?? b.target?.vendorProfile?.companyName,
+                              projectId: projectId ?? project.id,
+                              projectTitle: project.title,
                             })
                           }
                           activeOpacity={0.7}

@@ -16,6 +16,7 @@ export interface ConversationListItem {
   project?: {
     id: string;
     title: string;
+    shootDates?: string[];
   } | null;
   lastMessage?: {
     id: string;
@@ -29,8 +30,10 @@ export interface ConversationListItem {
   createdAt: string;
 }
 
-export async function getConversations(limit = 100): Promise<ConversationListItem[]> {
-  const res = await api.get<any>(`/conversations?limit=${limit}`);
+export async function getConversations(limit = 100, projectId?: string): Promise<ConversationListItem[]> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (projectId) qs.set('projectId', projectId);
+  const res = await api.get<any>(`/conversations?${qs.toString()}`);
   // Backend may return { items: [...] } or just an array
   const items: any[] = Array.isArray(res) ? res : (res?.items ?? []);
   // Backend returns `otherParticipant` — normalize to `otherUser` for the app
@@ -117,15 +120,21 @@ export async function getConversationWithUserForProject(
 export interface SendMessagePayload {
   content: string;
   replyToId?: string;
+  type?: 'text' | 'image' | 'file';
+  mediaKey?: string;
 }
 
 export async function sendMessageToUser(
   userId: string,
   content: string,
   replyToId?: string,
+  type?: 'text' | 'image' | 'file',
+  mediaKey?: string,
 ): Promise<Message> {
   const body: SendMessagePayload = { content };
   if (replyToId) body.replyToId = replyToId;
+  if (type) body.type = type;
+  if (mediaKey) body.mediaKey = mediaKey;
   return api.post<Message>(`/conversations/with/${userId}/messages`, body);
 }
 
@@ -133,10 +142,26 @@ export async function sendMessageToProjectConversation(
   conversationId: string,
   content: string,
   replyToId?: string,
+  type?: 'text' | 'image' | 'file',
+  mediaKey?: string,
 ): Promise<Message> {
   const body: SendMessagePayload = { content };
   if (replyToId) body.replyToId = replyToId;
+  if (type) body.type = type;
+  if (mediaKey) body.mediaKey = mediaKey;
   return api.post<Message>(`/conversations/${conversationId}/messages`, body);
+}
+
+export async function sendMessageToProjectUser(
+  projectId: string,
+  userId: string,
+  content: string,
+  replyToId?: string,
+  type?: 'text' | 'image' | 'file',
+  mediaKey?: string,
+): Promise<Message> {
+  const conversation = await createOrGetProjectConversation(projectId, userId);
+  return sendMessageToProjectConversation(conversation.id, content, replyToId, type, mediaKey);
 }
 
 // ─── Delete message ─────────────────────────────────────────────────────────
@@ -172,10 +197,11 @@ export async function markConversationRead(
 
 // ─── Search messages ────────────────────────────────────────────────────────
 
-export async function searchMessages(query: string): Promise<Message[]> {
-  return api.get<Message[]>(
-    `/messages/search?q=${encodeURIComponent(query)}`,
-  );
+export async function searchMessages(query: string, conversationId?: string): Promise<Message[]> {
+  const params = new URLSearchParams({ q: query });
+  if (conversationId) params.set('conversationId', conversationId);
+  const res = await api.get<any>(`/messages/search?${params.toString()}`);
+  return Array.isArray(res) ? res : (res?.items ?? []);
 }
 
 // ─── Date-wise chat messages for a project ──────────────────────────────────

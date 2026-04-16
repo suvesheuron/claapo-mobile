@@ -31,6 +31,8 @@ export interface AuthUser {
   email: string;
   phone?: string;
   role: UserRole;
+  /** Null for main users (company/vendor), UUID for subusers pointing to parent */
+  mainUserId?: string | null;
 }
 
 // ─── User ────────────────────────────────────────────────────────────────────
@@ -79,12 +81,21 @@ export interface IndividualProfile {
   profileScore: number;
   isAvailable: boolean;
   panNumber?: string | null;
+  gstNumber?: string | null;
   bankAccountName?: string | null;
   bankAccountNumber?: string | null;
   ifscCode?: string | null;
   bankName?: string | null;
+  upiId?: string | null;
+}
+
+export interface SubUser {
+  id: string;
+  email: string;
+  phone: string;
+  isActive: boolean;
   createdAt: string;
-  updatedAt: string;
+  assignedProjects?: { id: string; title: string }[];
 }
 
 export interface CompanyProfile {
@@ -112,6 +123,7 @@ export interface CompanyProfile {
   bankAccountNumber?: string | null;
   ifscCode?: string | null;
   bankName?: string | null;
+  upiId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -142,6 +154,7 @@ export interface VendorProfile {
   bankAccountNumber?: string | null;
   ifscCode?: string | null;
   bankName?: string | null;
+  upiId?: string | null;
   equipment?: VendorProfileEquipmentSummary[] | null;
   createdAt: string;
   updatedAt: string;
@@ -307,6 +320,7 @@ export interface Invoice {
     bankAccountNumber?: string | null;
     ifscCode?: string | null;
     bankName?: string | null;
+    upiId?: string | null;
   };
   recipientDetails?: {
     name: string;
@@ -317,6 +331,7 @@ export interface Invoice {
     bankAccountNumber?: string | null;
     ifscCode?: string | null;
     bankName?: string | null;
+    upiId?: string | null;
   };
 }
 

@@ -9,7 +9,7 @@ import {
   Switch,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import Card from '../../components/ui/Card';
@@ -35,6 +35,7 @@ const roleBadgeColors: Record<UserRole, { text: string; bg: string }> = {
 };
 
 export default function AdminUsersScreen() {
+  const insets = useSafeAreaInsets();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +204,7 @@ export default function AdminUsersScreen() {
           data={filtered}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: 90 + insets.bottom }]}
           showsVerticalScrollIndicator={false}
         />
       )}

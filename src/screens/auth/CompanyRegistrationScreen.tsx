@@ -49,7 +49,7 @@ export default function CompanyRegistrationScreen() {
     else if (password.length < 8) e.password = 'Password must be at least 8 characters';
     if (!confirmPassword) e.confirmPassword = 'Please confirm your password';
     else if (password !== confirmPassword) e.confirmPassword = 'Passwords do not match';
-    if (gstNumber.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstNumber.trim())) {
+    if (gstNumber.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[A-Z0-9]{1}Z[A-Z0-9]{1}$/.test(gstNumber.trim().toUpperCase())) {
       e.gstNumber = 'Enter a valid GST number';
     }
     if (!companyType.trim()) {
@@ -69,7 +69,7 @@ export default function CompanyRegistrationScreen() {
         password,
       };
       if (gstNumber.trim()) {
-        data.gstNumber = gstNumber.trim();
+        data.gstNumber = gstNumber.trim().toUpperCase();
       }
       await registerCompany(data);
       toast.show({
@@ -235,7 +235,7 @@ export default function CompanyRegistrationScreen() {
 
           <View style={styles.loginRow}>
             <Text style={styles.loginText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+            <TouchableOpacity onPress={() => navigation.replace('Login')}>
               <Text style={styles.linkText}>Login</Text>
             </TouchableOpacity>
           </View>

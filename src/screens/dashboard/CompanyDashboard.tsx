@@ -27,6 +27,8 @@ import { api } from '../../api/client';
 import { getProjectDayMessages, getConversationWithUserForProject } from '../../api/endpoints/chat';
 import type { Project, BookingRequest } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
+import { useAuthStore } from '../../stores/authStore';
+import { navigateToChatList, navigateToChatThread } from '../../navigation/chatNavigation';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -65,16 +67,18 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 const statusConfig = {
   draft: { bg: '#F3F4F6', border: '#E5E7EB', text: '#6B7280', dot: '#9CA3AF', label: 'Draft' },
-  open: { bg: '#DBEAFE', border: '#93C5FD', text: '#1D4ED8', dot: '#3B5BDB', label: 'Open' },
+  open: { bg: '#DCFCE7', border: '#86EFAC', text: '#15803D', dot: '#16A34A', label: 'Open' },
   active: { bg: '#FEF9E6', border: '#FDE68A', text: '#92400E', dot: '#F59E0B', label: 'Ongoing' },
   in_progress: { bg: '#FEF9E6', border: '#FDE68A', text: '#92400E', dot: '#F59E0B', label: 'Ongoing' },
-  completed: { bg: '#D1FAE5', border: '#6EE7B7', text: '#065F46', dot: '#22C55E', label: 'Completed' },
+  completed: { bg: Colors.primaryLight, border: '#8DB2FA', text: Colors.primaryDarker, dot: Colors.primary, label: 'Completed' },
   cancelled: { bg: '#FEE2E2', border: '#FCA5A5', text: '#B91C1C', dot: '#EF4444', label: 'Cancelled' },
 } as const;
 
 export default function CompanyDashboard() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
+  const authUser = useAuthStore((s) => s.user);
+  const isSubUser = !!authUser?.mainUserId;
   const [refreshing, setRefreshing] = useState(false);
   const [companyName, setCompanyName] = useState('Company');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -153,9 +157,9 @@ export default function CompanyDashboard() {
   const ongoingProjects = projects.filter(p => p.status !== 'completed' && p.status !== 'cancelled').slice(0, 4);
 
   const quickActions = [
-    { label: 'New Project', icon: 'add-circle-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Projects', { screen: 'CreateProject' }), primary: true },
-    { label: 'Find Crew', icon: 'search-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search'), primary: false },
-    { label: 'Find Vendors', icon: 'truck-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search', { type: 'vendors' }), primary: false },
+    ...(!isSubUser ? [{ label: 'New Project', icon: 'add-circle-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Projects', { screen: 'CreateProject' }), primary: true }] : []),
+    { label: 'Find Crew', icon: 'people-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search'), primary: false },
+    { label: 'Find Vendors', icon: 'storefront-outline' as keyof typeof Ionicons.glyphMap, onPress: () => navigation.navigate('Search', { type: 'vendors' }), primary: false },
   ];
 
   const getProjectStatusColor = (status: string) => {
@@ -453,7 +457,11 @@ export default function CompanyDashboard() {
           {quickActions.map((action, index) => (
             <TouchableOpacity
               key={index}
-              style={[styles.quickActionCard, action.primary && styles.quickActionCardPrimary]}
+              style={[
+                styles.quickActionCard,
+                quickActions.length === 3 ? styles.quickActionCardThreeUp : styles.quickActionCardTwoUp,
+                action.primary && styles.quickActionCardPrimary,
+              ]}
               onPress={action.onPress}
               activeOpacity={0.7}
             >
@@ -463,9 +471,6 @@ export default function CompanyDashboard() {
               <View style={styles.quickActionInfo}>
                 <Text style={[styles.quickActionTitle, action.primary && styles.quickActionTitlePrimary]}>
                   {action.label}
-                </Text>
-                <Text style={[styles.quickActionDesc, action.primary && styles.quickActionDescPrimary]}>
-                  {action.label === 'New Project' ? 'Start a production' : action.label === 'Find Crew' ? 'Hire freelancers' : 'Equipment & services'}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -497,7 +502,7 @@ export default function CompanyDashboard() {
                 <View style={[styles.statIconContainer, { backgroundColor: stat.bg }]}>
                   <Ionicons name={stat.icon} size={24} color={stat.iconColor} />
                 </View>
-                <View>
+                <View style={styles.statContent}>
                   <Text style={styles.statValue}>{stat.value}</Text>
                   <Text style={styles.statLabel}>{stat.label}</Text>
                 </View>
@@ -518,7 +523,7 @@ export default function CompanyDashboard() {
               style={styles.quickLinkCard}
               onPress={() => {
                 if (link.screen === 'Conversations') {
-                  navigation.navigate('Chat', { screen: 'ConversationsList' });
+                  navigateToChatList(navigation);
                 } else {
                   navigation.navigate('Projects', { screen: link.screen });
                 }
@@ -602,17 +607,8 @@ export default function CompanyDashboard() {
           )}
         </View>
 
-        <View style={{ height: 90 }} />
+        <View style={{ height: 24 + insets.bottom }} />
       </ScrollView>
-
-      {/* FAB for New Project */}
-      <TouchableOpacity
-        style={[styles.fab, { bottom: insets.bottom + 80 }]}
-        activeOpacity={0.8}
-        onPress={() => navigation.navigate('Projects', { screen: 'CreateProject' })}
-      >
-        <Ionicons name="add" size={28} color={Colors.surface} />
-      </TouchableOpacity>
 
       {/* Date Detail Modal (matching web side panel) */}
       <Modal
@@ -864,15 +860,14 @@ export default function CompanyDashboard() {
                                             </View>
                                             <TouchableOpacity
                                               onPress={() => {
-                                                navigation.navigate('Chat', {
-                                                  screen: 'ChatScreen',
-                                                  params: {
-                                                    userId: p.id,
-                                                    displayName: p.name,
-                                                    avatarUrl: null,
-                                                    role: p.role,
-                                                    companyName: p.companyName,
-                                                  },
+                                                navigateToChatThread(navigation, {
+                                                  userId: p.id,
+                                                  displayName: p.name,
+                                                  avatarUrl: null,
+                                                  role: p.role,
+                                                  companyName: p.companyName,
+                                                  projectId: project.id,
+                                                  projectTitle: project.title,
                                                 });
                                               }}
                                               style={styles.personOpenBtn}
@@ -1128,19 +1123,34 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.error,
   },
   quickActionCards: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
     marginBottom: Spacing.xl,
   },
   quickActionCard: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
     backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
     ...Shadows.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  quickActionCardThreeUp: {
+    width: '31.5%',
+    minWidth: 100,
+  },
+  quickActionCardTwoUp: {
+    width: '48%',
+    minWidth: 140,
   },
   quickActionCardPrimary: {
     backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
   },
   quickActionIcon: {
     width: 48,
@@ -1148,7 +1158,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: Spacing.md,
+    marginRight: 0,
+    marginBottom: Spacing.sm,
   },
   quickActionIconPrimary: {
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
@@ -1157,20 +1168,22 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryLight,
   },
   quickActionInfo: {
-    flex: 1,
+    alignItems: 'center',
   },
   quickActionTitle: {
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.text,
+    textAlign: 'center',
   },
   quickActionTitlePrimary: {
     color: Colors.surface,
   },
   quickActionDesc: {
-    fontSize: 13,
+    fontSize: 11,
     color: Colors.textSecondary,
     marginTop: 2,
+    textAlign: 'center',
   },
   quickActionDescPrimary: {
     color: 'rgba(255, 255, 255, 0.8)',
@@ -1189,11 +1202,12 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.borderRadiusLg,
     padding: Spacing.lg,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: Spacing.md,
     ...Shadows.sm,
     borderWidth: 1,
     borderColor: Colors.borderLight,
+    minHeight: 92,
   },
   statCardLoading: {
     flex: 1,
@@ -1215,18 +1229,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  statContent: {
+    flex: 1,
+    justifyContent: 'center',
+    minWidth: 0,
+  },
   statValue: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: Colors.text,
     letterSpacing: -0.5,
+    lineHeight: 26,
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     color: Colors.textTertiary,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
     marginTop: 2,
   },
   // Quick links
@@ -1429,17 +1449,6 @@ const styles = StyleSheet.create({
   skeletonLine: {
     backgroundColor: Colors.borderLight,
     borderRadius: 4,
-  },
-  fab: {
-    position: 'absolute',
-    right: Spacing.xl,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...Shadows.lg,
   },
   // Modal styles
   modalOverlay: {

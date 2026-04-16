@@ -10,7 +10,7 @@ import {
   StyleSheet,
   Clipboard,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
@@ -62,6 +62,7 @@ function getProgressColor(score: number): string {
 }
 
 export default function ProfileViewScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const authUser = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const [profile, setProfile] = useState<User | null>(null);
@@ -289,7 +290,7 @@ export default function ProfileViewScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: 90 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Individual Profile */}

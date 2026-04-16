@@ -36,7 +36,11 @@ interface DateDetailModalProps {
   onBlock?: (reason: string) => Promise<void>;
   onUnblock?: () => Promise<void>;
   onRequestCancel?: (booking: BookingWithDetails) => void;
-  onOpenChat?: (userId: string, userName: string) => void;
+  onOpenChat?: (
+    userId: string,
+    userName: string,
+    context?: { projectId?: string; projectTitle?: string },
+  ) => void;
   onViewInvoice?: (invoiceId: string) => void;
   onCreateInvoice?: (booking: BookingWithDetails) => void;
   onViewInvoicesForDate?: (date: string) => void;
@@ -253,7 +257,8 @@ export default function DateDetailModal({
                       onPress={() =>
                         onOpenChat(
                           isCompany ? booking.targetUserId : booking.companyUserId,
-                          isCompany ? booking.targetDisplayName : booking.companyName
+                          isCompany ? booking.targetDisplayName : booking.companyName,
+                          { projectId: booking.projectId, projectTitle: booking.projectTitle },
                         )
                       }
                     >

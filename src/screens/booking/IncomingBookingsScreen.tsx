@@ -114,8 +114,8 @@ export default function IncomingBookingsScreen({ navigation }: any) {
         {/* Header */}
         <View style={styles.cardHeader}>
           <Avatar
-            src={item.requester?.companyProfile?.logoKey}
-            name={companyName}
+            src={item.requester?.companyProfile?.logoKey ?? undefined}
+            name={companyName || 'Unknown'}
             size="sm"
           />
           <View style={styles.headerInfo}>

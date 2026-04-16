@@ -24,7 +24,6 @@ export default function ReviewScreen({ navigation, route }: Props) {
   const bookingInfo = route.params?.bookingInfo as any;
 
   const [rating, setRating] = useState(0);
-  const [hoveredRating, setHoveredRating] = useState(0);
   const [reviewText, setReviewText] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -59,13 +58,11 @@ export default function ReviewScreen({ navigation, route }: Props) {
   const renderStars = () => {
     const stars = [];
     for (let i = 1; i <= 5; i++) {
-      const isActive = i <= (hoveredRating || rating);
+      const isActive = i <= rating;
       stars.push(
         <TouchableOpacity
           key={i}
           onPress={() => setRating(i)}
-          onHoverIn={() => setHoveredRating(i)}
-          onHoverOut={() => setHoveredRating(0)}
           style={styles.starButton}
         >
           <Ionicons
@@ -137,7 +134,6 @@ export default function ReviewScreen({ navigation, route }: Props) {
             onChangeText={setReviewText}
             placeholder="Share your experience working with this person/company..."
             multiline
-            numberOfLines={6}
           />
           <Text style={styles.charCount}>{reviewText.length}/500</Text>
         </View>

@@ -7,7 +7,7 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import { useAuthStore } from '../../stores/authStore';
@@ -26,6 +26,7 @@ interface SettingsSection {
 }
 
 export default function SettingsScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const logout = useAuthStore((s) => s.logout);
 
   const handleLogout = () => {
@@ -110,7 +111,7 @@ export default function SettingsScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: 90 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {sections.map((section) => (

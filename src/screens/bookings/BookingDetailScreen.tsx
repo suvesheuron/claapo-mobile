@@ -31,6 +31,7 @@ import Avatar from '../../components/ui/Avatar';
 import ReviewForm from '../../components/booking/ReviewForm';
 import { useAuthStore } from '../../stores/authStore';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
 
 function getUserName(user: any): string {
   if (!user) return 'Unknown';
@@ -495,15 +496,14 @@ const BookingDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     : chatUser?.id || booking.requesterUserId;
                   const chatName = getUserName(chatUser);
                   const chatAvatar = getUserAvatar(chatUser);
-                  navigation.navigate('Chat', {
-                    screen: 'ChatScreen',
-                    params: {
-                      userId: chatUserId,
-                      displayName: chatName,
-                      avatarUrl: chatAvatar,
-                      role: chatUser?.role,
-                      companyName: chatUser?.individualProfile?.displayName ?? chatUser?.vendorProfile?.companyName ?? chatUser?.companyProfile?.companyName,
-                    },
+                  navigateToChatThread(navigation, {
+                    userId: chatUserId,
+                    displayName: chatName,
+                    avatarUrl: chatAvatar,
+                    role: chatUser?.role,
+                    companyName: chatUser?.individualProfile?.displayName ?? chatUser?.vendorProfile?.companyName ?? chatUser?.companyProfile?.companyName,
+                    projectId: booking.projectId,
+                    projectTitle: booking.project?.title,
                   });
                 }}
                 variant="secondary"

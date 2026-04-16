@@ -2,7 +2,8 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { defaultTabScreenOptions, TAB_ICON_SIZE } from './tabConfig';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { buildTabScreenOptions, TAB_ICON_SIZE } from './tabConfig';
 import CompanyDashboard from '../screens/dashboard/CompanyDashboard';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import SpendingDashboardScreen from '../screens/reports/SpendingDashboardScreen';
@@ -97,8 +98,9 @@ function ProfileStackScreen() {
 const Tab = createBottomTabNavigator();
 
 export default function CompanyTabs() {
+  const insets = useSafeAreaInsets();
   return (
-    <Tab.Navigator screenOptions={defaultTabScreenOptions}>
+    <Tab.Navigator screenOptions={buildTabScreenOptions(insets.bottom)}>
       <Tab.Screen
         name="Home"
         component={HomeStackScreen}

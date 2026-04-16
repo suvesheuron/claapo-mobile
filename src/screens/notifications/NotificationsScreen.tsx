@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import EmptyState from '../../components/ui/EmptyState';
@@ -61,6 +61,7 @@ function formatTimeAgo(dateStr: string): string {
 }
 
 export default function NotificationsScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -256,7 +257,7 @@ export default function NotificationsScreen({ navigation }: any) {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: 90 + insets.bottom }]}
         />
       )}
     </SafeAreaView>
@@ -285,6 +286,7 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingBottom: 90,
+    // Will be overridden dynamically with insets.bottom in the component
   },
   headerBtn: {
     paddingHorizontal: Spacing.lg,

@@ -1,6 +1,12 @@
 import { api } from '../client';
 import { Project, BookingRequest } from '../../types/models';
 
+export interface ProjectWithStats extends Project {
+  conversationCount?: number;
+  invoiceCount?: number;
+  bookingCount?: number;
+}
+
 export interface CreateProjectPayload {
   title: string;
   description?: string;
@@ -26,6 +32,13 @@ export async function getProjectsLimited(limit: number) {
   if (Array.isArray(res)) return res as Project[];
   if (res?.items && Array.isArray(res.items)) return res.items as Project[];
   return [] as Project[];
+}
+
+export async function getProjectsWithStats(limit = 100) {
+  const res = await api.get<any>(`/projects/my/with-stats?limit=${limit}`);
+  if (Array.isArray(res)) return res as ProjectWithStats[];
+  if (res?.items && Array.isArray(res.items)) return res.items as ProjectWithStats[];
+  return [] as ProjectWithStats[];
 }
 
 export async function getProjectDetail(id: string) {

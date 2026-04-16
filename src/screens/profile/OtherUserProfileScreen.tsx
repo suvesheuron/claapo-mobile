@@ -25,6 +25,8 @@ import { useAuthStore } from '../../stores/authStore';
 import type { User, Review } from '../../types/models';
 import type { Project } from '../../types/models';
 import BookingRequestModal from '../bookings/BookingRequestModal';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
+import ProjectChatStartModal from '../../components/chat/ProjectChatStartModal';
 
 // Format paise to rupees
 const formatPaise = (paise: number): string => {
@@ -42,6 +44,7 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [bookingModalVisible, setBookingModalVisible] = useState(false);
+  const [projectChatModalVisible, setProjectChatModalVisible] = useState(false);
   const authUser = useAuthStore((s) => s.user);
 
   const fetchProfile = useCallback(async () => {
@@ -67,8 +70,14 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
   }, [fetchProfile]);
 
   if (!userId) {
-    if (navigation.canGoBack()) navigation.goBack();
-    return null;
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.center}>
+          <Text style={styles.errorText}>Profile unavailable.</Text>
+          <Button title="Go Back" onPress={() => navigation.navigate('Search')} variant="outline" />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   const openUrl = (url: string) => {
@@ -163,7 +172,14 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
     try {
       setProjectsLoading(true);
       const data = await getProjects();
-      setProjects(data);
+      const activeProjects = data.filter(
+        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
+      );
+      setProjects(activeProjects);
+      if (activeProjects.length === 0) {
+        Alert.alert('No projects', 'Please create a project first before booking.');
+        return;
+      }
       setBookingModalVisible(true);
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Failed to load projects.');
@@ -192,7 +208,7 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
           <Avatar
             src={avatarSrc}
             name={name}
-            size="xl"
+            size="lg"
             style={styles.avatar}
           />
           <Text style={styles.displayName}>{name}</Text>
@@ -476,12 +492,14 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
 
         {/* Action Buttons */}
         <View style={styles.actions}>
-          <Button
-            title="Send Booking Request"
-            onPress={openBookingRequest}
-            icon="calendar-outline"
-            fullWidth
-          />
+          {authUser?.role === 'company' && (
+            <Button
+              title="Send Booking Request"
+              onPress={openBookingRequest}
+              icon="calendar-outline"
+              fullWidth
+            />
+          )}
           {authUser?.role === 'company' && (
             <>
               <View style={styles.actionSpacer} />
@@ -499,21 +517,22 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
               />
             </>
           )}
-          <View style={styles.actionSpacer} />
+          {authUser?.role === 'company' && <View style={styles.actionSpacer} />}
           <Button
             title="Message"
-            onPress={() =>
-              navigation.navigate('Chat', {
-                screen: 'ChatScreen',
-                params: {
-                  userId,
-                  displayName: name,
-                  avatarUrl: avatarSrc,
-                  role: user?.role,
-                  companyName: user?.individualProfile?.displayName ?? user?.vendorProfile?.companyName ?? user?.companyProfile?.companyName,
-                },
-              })
-            }
+            onPress={() => {
+              if (authUser?.role === 'company') {
+                setProjectChatModalVisible(true);
+                return;
+              }
+              navigateToChatThread(navigation, {
+                userId,
+                displayName: name,
+                avatarUrl: avatarSrc,
+                role: user?.role,
+                companyName: user?.individualProfile?.displayName ?? user?.vendorProfile?.companyName ?? user?.companyProfile?.companyName,
+              });
+            }}
             icon="chatbubble-outline"
             fullWidth
             variant="outline"
@@ -525,6 +544,22 @@ export default function OtherUserProfileScreen({ route, navigation }: any) {
           onClose={() => setBookingModalVisible(false)}
           targetUser={user}
           projects={projects}
+        />
+        <ProjectChatStartModal
+          visible={projectChatModalVisible}
+          targetLabel={name}
+          onClose={() => setProjectChatModalVisible(false)}
+          onStartChat={(projectId) => {
+            setProjectChatModalVisible(false);
+            navigateToChatThread(navigation, {
+              userId,
+              displayName: name,
+              avatarUrl: avatarSrc,
+              role: user?.role,
+              companyName: user?.individualProfile?.displayName ?? user?.vendorProfile?.companyName ?? user?.companyProfile?.companyName,
+              projectId,
+            });
+          }}
         />
       </ScrollView>
     </SafeAreaView>

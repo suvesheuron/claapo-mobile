@@ -2,7 +2,7 @@ import type { BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
 import { Platform } from 'react-native';
 import { Colors } from '../theme/index';
 
-export const defaultTabScreenOptions: BottomTabNavigationOptions = {
+export const buildTabScreenOptions = (bottomInset: number): BottomTabNavigationOptions => ({
   tabBarActiveTintColor: Colors.primary,
   tabBarInactiveTintColor: Colors.textTertiary,
   tabBarLabelStyle: {
@@ -16,11 +16,12 @@ export const defaultTabScreenOptions: BottomTabNavigationOptions = {
     backgroundColor: Colors.glassTabBar,
     borderTopColor: Colors.glassBorder,
     borderTopWidth: 1,
-    height: 60,
-    paddingBottom: 8,
+    height: 58 + Math.max(bottomInset, 8),
+    paddingBottom: Math.max(bottomInset, 8),
     paddingTop: 4,
     ...(Platform.OS === 'android' ? { elevation: 0 } : {}),
   },
+  tabBarHideOnKeyboard: true,
   tabBarShowLabel: true,
   headerStyle: {
     backgroundColor: Colors.glass,
@@ -32,6 +33,6 @@ export const defaultTabScreenOptions: BottomTabNavigationOptions = {
   },
   headerShadowVisible: false,
   headerTintColor: Colors.primary,
-};
+});
 
 export const TAB_ICON_SIZE = 22;

@@ -77,6 +77,7 @@ interface Props {
 
 const ProjectsListScreen: React.FC<Props> = ({ navigation }) => {
   const userRole = useAuthStore((s) => s.user?.role);
+  const isSubUser = !!useAuthStore((s) => s.user?.mainUserId);
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -256,7 +257,7 @@ const ProjectsListScreen: React.FC<Props> = ({ navigation }) => {
       />
 
       {/* FAB - only for company role */}
-      {userRole === 'company' && (
+      {userRole === 'company' && !isSubUser && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => navigation.navigate('CreateProject')}

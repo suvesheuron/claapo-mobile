@@ -13,7 +13,7 @@ import {
   Platform,
   RefreshControl,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import Card from '../../components/ui/Card';
@@ -26,11 +26,8 @@ import { getProjects } from '../../api/endpoints/projects';
 import type { User, Project } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
-import BookingRequestModal from '../bookings/BookingRequestModal';
-import ProjectChatStartModal from '../../components/chat/ProjectChatStartModal';
 import { useNavigation } from '@react-navigation/native';
 import {
-  INDIVIDUAL_SKILL_ROLES,
   VENDOR_CATEGORY_OPTIONS,
   BACKEND_VENDOR_TYPE_TO_DEFAULT_CATEGORY,
   VENDOR_CATEGORY_TO_BACKEND_VENDOR_TYPE,
@@ -41,6 +38,7 @@ type SearchTab = 'crew' | 'vendors';
 const PAGE_SIZE = 15;
 
 export default function SearchScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<SearchTab>('crew');
   const [results, setResults] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,21 +48,10 @@ export default function SearchScreen({ navigation }: any) {
   const [page, setPage] = useState(1);
   const userRole = useAuthStore((s) => s.user?.role);
 
-  // Booking modal state
-  const [bookingModalVisible, setBookingModalVisible] = useState(false);
-  const [bookingTargetUser, setBookingTargetUser] = useState<User | null>(null);
-  const [userProjects, setUserProjects] = useState<Project[]>([]);
-
-  // Project chat modal state
-  const [projectChatModalVisible, setProjectChatModalVisible] = useState(false);
-  const [projectChatTargetUser, setProjectChatTargetUser] = useState<{ userId: string; displayName: string; user?: User } | null>(null);
-
   const navigationHook = useNavigation<any>();
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Crew filters
-  const [skill, setSkill] = useState('');
-  const [showSkillPicker, setShowSkillPicker] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [crewStartDate, setCrewStartDate] = useState('');
@@ -92,7 +79,7 @@ export default function SearchScreen({ navigation }: any) {
 
     // Only auto-search if at least one filter is set
     const hasFilters = activeTab === 'crew'
-      ? (skill || name || city || crewStartDate || budgetMin || budgetMax)
+      ? (name || city || crewStartDate || crewEndDate || budgetMin || budgetMax)
       : (vendorType || vendorCompanyName || city || vendorStartDate);
 
     if (hasFilters) {
@@ -106,7 +93,7 @@ export default function SearchScreen({ navigation }: any) {
         clearTimeout(searchTimeoutRef.current);
       }
     };
-  }, [skill, name, city, crewStartDate, crewEndDate, budgetMin, budgetMax,
+  }, [name, city, crewStartDate, crewEndDate, budgetMin, budgetMax,
       vendorType, vendorCompanyName, vendorEquipmentName, vendorStartDate, vendorEndDate, activeTab]);
 
   const performSearch = async (pageNum: number = 1) => {
@@ -127,7 +114,6 @@ export default function SearchScreen({ navigation }: any) {
       };
 
       if (activeTab === 'crew') {
-        if (skill) params.skill = skill;
         if (name) params.name = name;
         if (city) params.city = city;
         if (crewStartDate) params.startDate = crewStartDate;
@@ -206,7 +192,6 @@ export default function SearchScreen({ navigation }: any) {
     setSearched(false);
     setPage(1);
     setHasMore(true);
-    setSkill('');
     setName('');
     setCity('');
     setCrewStartDate('');
@@ -215,7 +200,6 @@ export default function SearchScreen({ navigation }: any) {
     setBudgetMax('');
     setVendorType('');
     setShowVendorTypePicker(false);
-    setShowSkillPicker(false);
     setVendorCompanyName('');
     setVendorEquipmentName('');
     setVendorStartDate('');
@@ -223,7 +207,6 @@ export default function SearchScreen({ navigation }: any) {
   };
 
   const handleResetFilters = () => {
-    setSkill('');
     setName('');
     setCity('');
     setCrewStartDate('');
@@ -239,6 +222,12 @@ export default function SearchScreen({ navigation }: any) {
     setSearched(false);
     setPage(1);
   };
+
+  const activeFilterCount =
+    (activeTab === 'crew'
+      ? [name, city, crewStartDate, crewEndDate, budgetMin, budgetMax]
+      : [vendorType, vendorCompanyName, vendorEquipmentName, city, vendorStartDate, vendorEndDate, budgetMin, budgetMax]
+    ).filter((v) => !!String(v ?? '').trim()).length;
 
   // Render the header component (tabs + filters) for the FlatList
   const renderListHeader = () => (
@@ -275,100 +264,29 @@ export default function SearchScreen({ navigation }: any) {
 
       {/* Filters */}
       <View style={styles.filterSection}>
+        <View style={styles.filterHeaderRow}>
+          <View style={styles.filterTitleWrap}>
+            <Ionicons name="options-outline" size={16} color={Colors.primary} />
+            <Text style={styles.filterTitle}>Filters</Text>
+            {activeFilterCount > 0 && (
+              <View style={styles.filterCountBadge}>
+                <Text style={styles.filterCountText}>{activeFilterCount} active</Text>
+              </View>
+            )}
+          </View>
+          {activeFilterCount > 0 && (
+            <TouchableOpacity
+              onPress={handleResetFilters}
+              style={styles.clearTextBtn}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.clearTextBtnLabel}>Clear all</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
         {activeTab === 'crew' ? (
           <>
-            <View style={styles.filterRow}>
-              <View style={[styles.filterHalf, { zIndex: 100 }]}>
-                <TouchableOpacity
-                  style={[styles.pickerButton, { height: 48, marginBottom: Spacing.sm }]}
-                  onPress={() => {
-                    setShowVendorTypePicker(false);
-                    setShowSkillPicker(true);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="search-outline" size={20} color={Colors.textTertiary} style={{ marginRight: Spacing.sm }} />
-                  <Text
-                    style={[
-                      styles.pickerText,
-                      !skill && styles.pickerPlaceholder,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {skill || 'Skill'}
-                  </Text>
-                  <Ionicons
-                    name="chevron-down"
-                    size={16}
-                    color={Colors.textTertiary}
-                  />
-                </TouchableOpacity>
-
-                {showSkillPicker && (
-                  <Modal
-                    transparent
-                    visible={showSkillPicker}
-                    animationType="fade"
-                    onRequestClose={() => setShowSkillPicker(false)}
-                  >
-                    <Pressable
-                      style={styles.pickerModalBackdrop}
-                      onPress={() => setShowSkillPicker(false)}
-                    >
-                      <Pressable style={styles.pickerModalCard}>
-                        <ScrollView
-                          nestedScrollEnabled
-                          showsVerticalScrollIndicator
-                          keyboardShouldPersistTaps="handled"
-                        >
-                          <TouchableOpacity
-                            style={styles.pickerOptionBtn}
-                            onPress={() => {
-                              setSkill('');
-                              setShowSkillPicker(false);
-                            }}
-                          >
-                            <Text style={styles.pickerOption}>All skills</Text>
-                          </TouchableOpacity>
-                          {INDIVIDUAL_SKILL_ROLES.map((opt) => (
-                            <TouchableOpacity
-                              key={opt}
-                              style={[
-                                styles.pickerOptionBtn,
-                                opt === skill && styles.pickerOptionSelected,
-                              ]}
-                              onPress={() => {
-                                setSkill(opt);
-                                setShowSkillPicker(false);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <Text
-                                style={[
-                                  styles.pickerOption,
-                                  opt === skill && styles.pickerOptionTextActive,
-                                ]}
-                              >
-                                {opt}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-                      </Pressable>
-                    </Pressable>
-                  </Modal>
-                )}
-              </View>
-              <View style={styles.filterGap} />
-              <View style={styles.filterHalf}>
-                <Input
-                  value={city}
-                  onChangeText={setCity}
-                  placeholder="City"
-                  leftIcon="location-outline"
-                />
-              </View>
-            </View>
             <View style={styles.filterRow}>
               <View style={styles.filterHalf}>
                 <Input
@@ -379,7 +297,14 @@ export default function SearchScreen({ navigation }: any) {
                 />
               </View>
               <View style={styles.filterGap} />
-              <View style={styles.filterHalf} />
+              <View style={styles.filterHalf}>
+                <Input
+                  value={city}
+                  onChangeText={setCity}
+                  placeholder="City"
+                  leftIcon="location-outline"
+                />
+              </View>
             </View>
             <View style={styles.filterRow}>
               <View style={styles.filterHalf}>
@@ -468,7 +393,6 @@ export default function SearchScreen({ navigation }: any) {
                 <TouchableOpacity
                   style={[styles.pickerButton, { height: 48, marginBottom: Spacing.sm }]}
                   onPress={() => {
-                    setShowSkillPicker(false);
                     setShowVendorTypePicker(!showVendorTypePicker);
                   }}
                   activeOpacity={0.7}
@@ -639,10 +563,10 @@ export default function SearchScreen({ navigation }: any) {
         )}
 
         {/* Action buttons row */}
-        <View style={styles.filterRow}>
+        <View style={[styles.filterRow, styles.filterActionsRow]}>
           <View style={styles.filterHalf}>
             <Button
-              title="Reset"
+              title="Reset Filters"
               onPress={handleResetFilters}
               variant="outline"
               icon="refresh-outline"
@@ -653,7 +577,7 @@ export default function SearchScreen({ navigation }: any) {
           <View style={styles.filterGap} />
           <View style={styles.filterHalf}>
             <Button
-              title="Search"
+              title="Apply Filters"
               onPress={handleSearch}
               icon="search-outline"
               fullWidth
@@ -703,54 +627,6 @@ export default function SearchScreen({ navigation }: any) {
       null
     );
   };
-
-  // ── Booking handlers ──────────────────────────────────────────────────
-
-  const handleOpenBookingModal = useCallback(async (user: User) => {
-    if (userRole !== 'company') {
-      Alert.alert('Not available', 'Only company accounts can send booking requests.');
-      return;
-    }
-    try {
-      const projects = await getProjects();
-      const activeProjects = projects.filter(
-        (p) => p.status === 'active' || p.status === 'open' || p.status === 'draft',
-      );
-      if (activeProjects.length === 0) {
-        Alert.alert('No projects', 'Please create a project first before booking.');
-        return;
-      }
-      setUserProjects(activeProjects);
-      setBookingTargetUser(user);
-      setBookingModalVisible(true);
-    } catch (err: any) {
-      Alert.alert('Error', err?.message ?? 'Failed to load projects');
-    }
-  }, [userRole]);
-
-  const handleOpenProjectChat = useCallback((user: User) => {
-    const displayName = getName(user);
-    setProjectChatTargetUser({ userId: user.id, displayName, user });
-    setProjectChatModalVisible(true);
-  }, []);
-
-  const handleStartProjectChat = useCallback((projectId: string) => {
-    if (!projectChatTargetUser) return;
-    setProjectChatModalVisible(false);
-    navigation.navigate('ChatScreen', {
-      userId: projectChatTargetUser.userId,
-      displayName: projectChatTargetUser.displayName,
-      role: projectChatTargetUser.user?.role,
-      companyName: projectChatTargetUser.user?.individualProfile?.displayName ?? projectChatTargetUser.user?.vendorProfile?.companyName,
-      projectId,
-    });
-    setProjectChatTargetUser(null);
-  }, [projectChatTargetUser, navigation]);
-
-  const handleBookingSuccess = useCallback(() => {
-    // Refresh search results after booking
-    setBookingModalVisible(false);
-  }, []);
 
   const renderCrewItem = ({ item }: { item: User }) => {
     const ind = item.individualProfile;
@@ -815,26 +691,22 @@ export default function SearchScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* Action buttons */}
+        {/* View Profile button */}
         {userRole === 'company' && (
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => handleOpenBookingModal(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Book Crew</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.chatActionButton]}
-              onPress={() => handleOpenProjectChat(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Chat</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={styles.viewProfileButton}
+            onPress={() =>
+              navigation.navigate('OtherUserProfile', {
+                userId: item.id,
+                vendorLocationCity: vend?.locationCity ?? undefined,
+                vendorEquipmentNames: vend?.equipment?.map((eq) => eq.name) ?? [],
+              })
+            }
+            activeOpacity={0.7}
+          >
+            <Ionicons name="person-outline" size={16} color={Colors.primary} />
+            <Text style={styles.viewProfileButtonText}>View Profile</Text>
+          </TouchableOpacity>
         )}
       </Card>
     );
@@ -890,26 +762,16 @@ export default function SearchScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* Action buttons */}
+        {/* View Profile button */}
         {userRole === 'company' && (
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => handleOpenBookingModal(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Book Vendor</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.chatActionButton]}
-              onPress={() => handleOpenProjectChat(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Chat</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={styles.viewProfileButton}
+            onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="person-outline" size={16} color={Colors.primary} />
+            <Text style={styles.viewProfileButtonText}>View Profile</Text>
+          </TouchableOpacity>
         )}
       </Card>
     );
@@ -922,9 +784,9 @@ export default function SearchScreen({ navigation }: any) {
         data={results}
         keyExtractor={(item) => item.id}
         renderItem={activeTab === 'crew' ? renderCrewItem : renderVendorItem}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: 90 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
-        scrollEnabled={!showVendorTypePicker && !showSkillPicker}
+        scrollEnabled={!showVendorTypePicker}
         keyboardShouldPersistTaps="handled"
         onEndReached={handleLoadMore}
         onEndReachedThreshold={0.3}
@@ -972,27 +834,6 @@ export default function SearchScreen({ navigation }: any) {
         }}
       />
 
-      {/* Booking Request Modal */}
-      {bookingTargetUser && (
-        <BookingRequestModal
-          visible={bookingModalVisible}
-          onClose={() => setBookingModalVisible(false)}
-          targetUser={bookingTargetUser}
-          projects={userProjects}
-          isVendor={activeTab === 'vendors'}
-          onSuccess={handleBookingSuccess}
-        />
-      )}
-
-      {/* Project Chat Start Modal */}
-      {projectChatTargetUser && (
-        <ProjectChatStartModal
-          visible={projectChatModalVisible}
-          targetLabel={projectChatTargetUser.displayName}
-          onClose={() => setProjectChatModalVisible(false)}
-          onStartChat={handleStartProjectChat}
-        />
-      )}
     </SafeAreaView>
   );
 }
@@ -1030,15 +871,64 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
+    backgroundColor: Colors.surface,
+    marginHorizontal: Spacing.screenPadding,
+    marginTop: Spacing.sm,
+    borderRadius: Spacing.borderRadiusLg,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    padding: Spacing.md,
+  },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
+  filterTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  filterTitle: {
+    ...Typography.captionBold,
+    color: Colors.text,
+  },
+  filterCountBadge: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadiusFull,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  filterCountText: {
+    ...Typography.tiny,
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  clearTextBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  clearTextBtnLabel: {
+    ...Typography.smallBold,
+    color: Colors.primary,
   },
   filterRow: {
     flexDirection: 'row',
+  },
+  filterFull: {
+    flex: 1,
   },
   filterHalf: {
     flex: 1,
   },
   filterGap: {
     width: Spacing.sm,
+  },
+  filterActionsRow: {
+    marginTop: Spacing.xs,
   },
   listHeader: {
     // No additional styles needed - header scrolls with content
@@ -1070,33 +960,22 @@ const styles = StyleSheet.create({
   resultNameContainer: {
     flex: 1,
   },
-  actionButtonsRow: {
+  viewProfileButton: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadius,
+    paddingVertical: Spacing.sm,
     marginTop: Spacing.sm,
     paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
-  actionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Spacing.borderRadius,
-    paddingVertical: Spacing.sm,
-  },
-  chatActionButton: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
-  },
-  actionButtonText: {
+  viewProfileButtonText: {
     ...Typography.captionBold,
-    color: Colors.primary,
+    color: Colors.surface,
   },
   chipsRow: {
     flexDirection: 'row',

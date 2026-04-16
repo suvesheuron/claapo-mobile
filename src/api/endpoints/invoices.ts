@@ -98,8 +98,9 @@ function normalizeInvoiceDetail(raw: any): Invoice {
   } as Invoice;
 }
 
-export async function getInvoices(): Promise<Invoice[]> {
-  const res = await api.get<any>('/invoices');
+export async function getInvoices(projectId?: string): Promise<Invoice[]> {
+  const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const res = await api.get<any>(`/invoices${qs}`);
   if (Array.isArray(res)) return res;
   if (res?.items && Array.isArray(res.items)) return res.items;
   return [];

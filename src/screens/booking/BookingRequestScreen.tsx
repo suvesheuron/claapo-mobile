@@ -21,6 +21,11 @@ import { getVendorEquipment } from '../../api/endpoints/search';
 import { api } from '../../api/client';
 import type { Project, User } from '../../types/models';
 
+interface ShootDateLocation {
+  date: string;
+  location: string;
+}
+
 export default function BookingRequestScreen({ navigation, route }: any) {
   const targetUserId = route.params?.targetUserId as string;
   const targetUser = route.params?.targetUser as User | undefined;
@@ -35,10 +40,12 @@ export default function BookingRequestScreen({ navigation, route }: any) {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [shootDateLocations, setShootDateLocations] = useState<ShootDateLocation[]>([]);
+  const [locationInputs, setLocationInputs] = useState<Record<string, string>>({});
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [rateOffered, setRateOffered] = useState('');
   const [message, setMessage] = useState('');
-  const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
   const [showEquipmentPicker, setShowEquipmentPicker] = useState(false);
 
   const isVendor = targetUser?.role === 'vendor';
@@ -107,9 +114,26 @@ export default function BookingRequestScreen({ navigation, route }: any) {
     // Toggle date (add/remove)
     if (selectedDates.includes(dateStr)) {
       setSelectedDates(selectedDates.filter((d) => d !== dateStr));
+      setShootDateLocations((prev) => prev.filter((pair) => pair.date !== dateStr));
+      setLocationInputs((prev) => {
+        const next = { ...prev };
+        delete next[dateStr];
+        return next;
+      });
     } else {
       setSelectedDates([...selectedDates, dateStr].sort());
+      const projectLocation = getProjectLocationForDate(dateStr);
+      if (projectLocation && !shootDateLocations.some((pair) => pair.date === dateStr)) {
+        setShootDateLocations((prev) => [...prev, { date: dateStr, location: projectLocation }]);
+      }
     }
+  };
+
+  const getProjectLocationForDate = (dateStr: string): string | null => {
+    if (!selectedProject?.shootDates?.length || !selectedProject?.shootLocations?.length) return null;
+    const idx = selectedProject.shootDates.findIndex((d) => d.slice(0, 10) === dateStr);
+    if (idx < 0) return null;
+    return selectedProject.shootLocations[idx] ?? null;
   };
 
   const handleSubmit = async () => {
@@ -122,24 +146,27 @@ export default function BookingRequestScreen({ navigation, route }: any) {
       Alert.alert('Validation Error', 'Please select at least one shoot date');
       return;
     }
-    if (isVendor && selectedEquipment.length === 0) {
-      Alert.alert('Validation Error', 'Please select at least one equipment item');
+    const missingLocations = selectedDates.filter(
+      (date) => !shootDateLocations.some((pair) => pair.date === date && pair.location.trim()),
+    );
+    if (missingLocations.length > 0) {
+      Alert.alert('Validation Error', 'Please add a location for each selected date');
       return;
     }
-
     setLoading(true);
     try {
       const payload: any = {
         projectId: selectedProject.id,
         targetUserId,
         shootDates: selectedDates,
+        shootDateLocations,
         rateOffered: rateOffered ? parseInt(rateOffered, 10) * 100 : undefined, // Convert to paise
         message: message.trim() || undefined,
       };
 
-      // Add equipment if vendor
-      if (isVendor && selectedEquipment.length > 0) {
-        payload.vendorEquipmentId = selectedEquipment[0]; // Primary equipment
+      // Equipment is optional (same as web)
+      if (isVendor && selectedEquipmentId) {
+        payload.vendorEquipmentId = selectedEquipmentId;
       }
 
       await api.post('/bookings/request', payload);
@@ -233,6 +260,8 @@ export default function BookingRequestScreen({ navigation, route }: any) {
                     setSelectedProject(project);
                     setShowProjectPicker(false);
                     setSelectedDates([]); // Reset dates when project changes
+                    setShootDateLocations([]);
+                    setLocationInputs({});
                   }}
                 >
                   <Text style={[
@@ -277,19 +306,72 @@ export default function BookingRequestScreen({ navigation, route }: any) {
         ) : (
           <View style={styles.datesList}>
             {selectedDates.map((date) => (
-              <View key={date} style={styles.dateChip}>
-                <Text style={styles.dateChipText}>
-                  {new Date(date + 'T00:00:00').toLocaleDateString('en-IN', {
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setSelectedDates(selectedDates.filter((d) => d !== date))}
-                  style={styles.dateRemoveButton}
-                >
-                  <Ionicons name="close-circle" size={16} color={Colors.error} />
-                </TouchableOpacity>
+              <View key={date} style={styles.dateCard}>
+                <View style={styles.dateCardHeader}>
+                  <Text style={styles.dateCardTitle}>
+                    {new Date(date + 'T00:00:00').toLocaleDateString('en-IN', {
+                      month: 'short',
+                      day: 'numeric',
+                    })}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedDates(selectedDates.filter((d) => d !== date));
+                      setShootDateLocations((prev) => prev.filter((pair) => pair.date !== date));
+                      setLocationInputs((prev) => {
+                        const next = { ...prev };
+                        delete next[date];
+                        return next;
+                      });
+                    }}
+                    style={styles.dateRemoveButton}
+                  >
+                    <Ionicons name="close-circle" size={16} color={Colors.error} />
+                  </TouchableOpacity>
+                </View>
+                {shootDateLocations.some((pair) => pair.date === date) ? (
+                  <View style={styles.locationSetRow}>
+                    <Ionicons name="location-outline" size={14} color={Colors.primary} />
+                    <Text style={styles.locationSetText}>
+                      {shootDateLocations.find((pair) => pair.date === date)?.location}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setShootDateLocations((prev) => prev.filter((pair) => pair.date !== date))
+                      }
+                    >
+                      <Text style={styles.changeLocationText}>Change</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.locationInputRow}>
+                    <Input
+                      label=""
+                      value={locationInputs[date] ?? ''}
+                      onChangeText={(value) =>
+                        setLocationInputs((prev) => ({ ...prev, [date]: value }))
+                      }
+                      placeholder="Location for this date"
+                      leftIcon="location-outline"
+                      containerStyle={styles.locationInlineInput}
+                    />
+                    <TouchableOpacity
+                      style={[
+                        styles.addLocationButton,
+                        !(locationInputs[date] ?? '').trim() && styles.addLocationButtonDisabled,
+                      ]}
+                      onPress={() => {
+                        const nextLocation = (locationInputs[date] ?? '').trim();
+                        if (!nextLocation) return;
+                        setShootDateLocations((prev) => [...prev, { date, location: nextLocation }]);
+                        setLocationInputs((prev) => ({ ...prev, [date]: '' }));
+                      }}
+                      disabled={!(locationInputs[date] ?? '').trim()}
+                    >
+                      <Ionicons name="add" size={16} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))}
           </View>
@@ -343,9 +425,24 @@ export default function BookingRequestScreen({ navigation, route }: any) {
 
     return (
       <View style={styles.equipmentSection}>
-        <Text style={styles.equipmentTitle}>Select Equipment</Text>
+        <Text style={styles.equipmentTitle}>Equipment for this request (Optional)</Text>
+        <TouchableOpacity
+          style={[styles.equipmentItem, !selectedEquipmentId && styles.equipmentItemSelected]}
+          onPress={() => setSelectedEquipmentId(null)}
+        >
+          <View style={styles.equipmentInfo}>
+            <Ionicons
+              name={!selectedEquipmentId ? 'radio-button-on-outline' : 'radio-button-off-outline'}
+              size={20}
+              color={!selectedEquipmentId ? Colors.primary : Colors.textTertiary}
+            />
+            <View style={styles.equipmentDetails}>
+              <Text style={styles.equipmentName}>Any equipment</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
         {equipment.map((item) => {
-          const isSelected = selectedEquipment.includes(item.id);
+          const isSelected = selectedEquipmentId === item.id;
           return (
             <TouchableOpacity
               key={item.id}
@@ -353,17 +450,11 @@ export default function BookingRequestScreen({ navigation, route }: any) {
                 styles.equipmentItem,
                 isSelected && styles.equipmentItemSelected,
               ]}
-              onPress={() => {
-                if (isSelected) {
-                  setSelectedEquipment(selectedEquipment.filter((id) => id !== item.id));
-                } else {
-                  setSelectedEquipment([...selectedEquipment, item.id]);
-                }
-              }}
+              onPress={() => setSelectedEquipmentId(item.id)}
             >
               <View style={styles.equipmentInfo}>
                 <Ionicons
-                  name={isSelected ? 'checkbox-outline' : 'square-outline'}
+                  name={isSelected ? 'radio-button-on-outline' : 'radio-button-off-outline'}
                   size={20}
                   color={isSelected ? Colors.primary : Colors.textTertiary}
                 />
@@ -403,9 +494,11 @@ export default function BookingRequestScreen({ navigation, route }: any) {
         <View style={styles.userCard}>
           <Avatar
             src={
-              targetUser?.role === 'individual'
-                ? targetUser.individualProfile?.avatarKey
-                : targetUser.vendorProfile?.logoKey
+              targetUser
+                ? targetUser.role === 'individual'
+                  ? targetUser.individualProfile?.avatarKey || undefined
+                  : targetUser.vendorProfile?.logoKey || undefined
+                : undefined
             }
             name={getTargetDisplayName()}
             size="md"
@@ -649,26 +742,63 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   datesList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  dateChip: {
+  dateCard: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  dateCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Spacing.borderRadiusFull,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    gap: Spacing.xs,
+    justifyContent: 'space-between',
+    marginBottom: Spacing.xs,
   },
-  dateChipText: {
+  dateCardTitle: {
     ...Typography.captionBold,
-    color: Colors.primary,
+    color: Colors.text,
   },
   dateRemoveButton: {
     padding: 2,
+  },
+  locationInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  locationInlineInput: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  addLocationButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+  },
+  addLocationButtonDisabled: {
+    opacity: 0.45,
+  },
+  locationSetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  locationSetText: {
+    ...Typography.small,
+    color: Colors.text,
+    flex: 1,
+  },
+  changeLocationText: {
+    ...Typography.smallBold,
+    color: Colors.primary,
   },
   dateHint: {
     ...Typography.small,

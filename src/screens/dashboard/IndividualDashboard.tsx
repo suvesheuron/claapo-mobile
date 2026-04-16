@@ -18,10 +18,12 @@ import { formatPaise } from '../../utils/currency';
 import { getMyProfile } from '../../api/endpoints/profile';
 import { getIncomingBookings } from '../../api/endpoints/bookings';
 import { updateAvailabilityBulk } from '../../api/endpoints/availability';
+import { getConversations } from '../../api/endpoints/chat';
 import CalendarWidget from '../../components/CalendarWidget';
 import DateDetailModal from '../../components/DateDetailModal';
 import EnhancedStatCard from '../../components/EnhancedStatCard';
 import { BookingRequest } from '../../types/models';
+import { navigateToChatThread } from '../../navigation/chatNavigation';
 
 // Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
 function normalizeDateOnly(input: string): string {
@@ -63,6 +65,7 @@ export default function IndividualDashboard() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
+  const [unreadShootDates, setUnreadShootDates] = useState<string[]>([]);
 
   // Date detail modal state
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -98,16 +101,34 @@ export default function IndividualDashboard() {
     }
   }, []);
 
+  const fetchUnreadShootDates = useCallback(async () => {
+    try {
+      const conversations = await getConversations(100);
+      const dates = new Set<string>();
+      conversations.forEach((conv) => {
+        if ((conv.unreadCount ?? 0) <= 0) return;
+        conv.project?.shootDates?.forEach((d) => {
+          const key = normalizeDateOnly(d);
+          if (key) dates.add(key);
+        });
+      });
+      setUnreadShootDates(Array.from(dates));
+    } catch {
+      setUnreadShootDates([]);
+    }
+  }, []);
+
   useEffect(() => {
     fetchProfile();
     fetchBookings();
-  }, [fetchProfile, fetchBookings]);
+    fetchUnreadShootDates();
+  }, [fetchProfile, fetchBookings, fetchUnreadShootDates]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([fetchProfile(), fetchBookings()]);
+    await Promise.all([fetchProfile(), fetchBookings(), fetchUnreadShootDates()]);
     setRefreshing(false);
-  }, [fetchProfile, fetchBookings]);
+  }, [fetchProfile, fetchBookings, fetchUnreadShootDates]);
 
   const pendingBookings = bookings.filter(b => b.status === 'pending').slice(0, 5);
   const activeCount = bookings.filter(b => b.status === 'accepted' || b.status === 'locked').length;
@@ -207,15 +228,20 @@ export default function IndividualDashboard() {
     navigation.navigate('Bookings', { screen: 'BookingDetail', params: { bookingId: booking.id, requestCancel: true } });
   };
 
-  const handleOpenChat = (userId: string, userName: string, role?: string, companyName?: string) => {
-    navigation.navigate('Chat', {
-      screen: 'ChatScreen',
-      params: {
-        userId,
-        displayName: userName,
-        role,
-        companyName,
-      },
+  const handleOpenChat = (
+    userId: string,
+    userName: string,
+    context?: { projectId?: string; projectTitle?: string },
+    role?: string,
+    companyName?: string,
+  ) => {
+    navigateToChatThread(navigation, {
+      userId,
+      displayName: userName,
+      role,
+      companyName,
+      projectId: context?.projectId,
+      projectTitle: context?.projectTitle,
     });
   };
 
@@ -303,6 +329,7 @@ export default function IndividualDashboard() {
         <CalendarWidget
           onPressViewSchedule={() => navigation.navigate('Availability')}
           onDatePress={handleDatePress}
+          notificationDates={unreadShootDates}
         />
       </View>
 
@@ -412,7 +439,7 @@ export default function IndividualDashboard() {
         </ScrollView>
       </View>
 
-      <View style={{ height: 90 }} />
+      <View style={{ height: 90 + insets.bottom }} />
 
       {/* Date Detail Modal */}
       <DateDetailModal

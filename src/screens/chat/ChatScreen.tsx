@@ -11,29 +11,39 @@ import {
   Platform,
   ActionSheetIOS,
   Alert,
-  Animated,
-  Modal,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ExpoClipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { useToast } from '../../contexts/ToastContext';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Avatar from '../../components/ui/Avatar';
 import {
   getConversationWithUser,
+  getConversationWithUserForProject,
   sendMessageToUser,
+  sendMessageToProjectUser,
   deleteMessage,
   togglePinMessage,
   markConversationRead,
+  searchMessages,
   type ConversationWithMessages,
 } from '../../api/endpoints/chat';
 import { useAuthStore } from '../../stores/authStore';
 import { formatTime, formatDateLabel } from '../../utils/date';
 import type { Message } from '../../types/models';
 import ForwardMessageModal from './ForwardMessageModal';
+import { navigateToChatList } from '../../navigation/chatNavigation';
+import {
+  ensureChatSocket,
+  joinConversationRoom,
+  leaveConversationRoom,
+} from '../../api/chatSocket';
 
 // ─── Route params ───────────────────────────────────────────────────────────
 
@@ -44,6 +54,8 @@ type ChatRouteParams = {
     avatarUrl?: string | null;
     role?: string;
     companyName?: string;
+    projectId?: string;
+    projectTitle?: string;
   };
 };
 
@@ -70,11 +82,8 @@ const ChatScreen: React.FC = () => {
   const avatarUrl = params?.avatarUrl;
   const userRole = params?.role;
   const companyName = params?.companyName;
-
-  if (!userId) {
-    if (navigation.canGoBack()) navigation.goBack();
-    return null;
-  }
+  const projectId = params?.projectId;
+  const projectTitle = params?.projectTitle;
 
   // ── State ─────────────────────────────────────────────────────────────
 
@@ -90,9 +99,12 @@ const ChatScreen: React.FC = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [displayRole, setDisplayRole] = useState<string | null>(userRole ?? null);
   const [displayCompanyName, setDisplayCompanyName] = useState<string | null>(companyName ?? null);
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const flatListRef = useRef<FlatList>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
 
   // ── Fetch messages ────────────────────────────────────────────────────
 
@@ -100,9 +112,12 @@ const ChatScreen: React.FC = () => {
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const result = await getConversationWithUser(userId, 200);
+        const result = projectId
+          ? await getConversationWithUserForProject(userId, projectId, 200)
+          : await getConversationWithUser(userId, 200);
         setData(result);
         setMessages(result.messages);
+        activeConversationIdRef.current = result.conversation?.id ?? null;
         setIsOnline(result.otherUser.isOnline ?? false);
 
         // Extract role and company info from API response
@@ -130,12 +145,88 @@ const ChatScreen: React.FC = () => {
         setLoading(false);
       }
     },
-    [userId],
+    [projectId, userId],
+  );
+
+  useEffect(() => {
+    if (!userId) {
+      if (navigation.canGoBack()) navigation.goBack();
+      else navigateToChatList(navigation);
+    }
+  }, [navigation, userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const onHardwareBack = () => {
+        if (forwardModalVisible) {
+          setForwardModalVisible(false);
+          setForwardMessageId(null);
+          return true;
+        }
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigateToChatList(navigation);
+        }
+        return true;
+      };
+
+      const sub = BackHandler.addEventListener('hardwareBackPress', onHardwareBack);
+      return () => sub.remove();
+    }, [forwardModalVisible, navigation]),
   );
 
   useEffect(() => {
     fetchMessages();
   }, [fetchMessages]);
+
+  useEffect(() => {
+    const socket = ensureChatSocket();
+    if (!socket) return;
+
+    const upsertMessage = (incoming: Message) => {
+      if (!incoming?.conversationId) return;
+      if (activeConversationIdRef.current && incoming.conversationId !== activeConversationIdRef.current) return;
+      setMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === incoming.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = incoming;
+          return next;
+        }
+        return [...prev, incoming];
+      });
+      setTimeout(() => flatListRef.current?.scrollToOffset({ offset: 0, animated: true }), 80);
+    };
+
+    const onMessageCreated = (payload: Message) => upsertMessage(payload);
+    const onMessageUpdated = (payload: Message) => upsertMessage(payload);
+    const onMessageDeleted = (payload: { id: string }) => {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === payload.id ? { ...m, deletedAt: new Date().toISOString(), content: null } : m)),
+      );
+    };
+    const onConversationRead = () => fetchMessages(true);
+
+    socket.on('chat:message.created', onMessageCreated);
+    socket.on('chat:message.updated', onMessageUpdated);
+    socket.on('chat:message.deleted', onMessageDeleted);
+    socket.on('chat:conversation.read', onConversationRead);
+
+    return () => {
+      socket.off('chat:message.created', onMessageCreated);
+      socket.off('chat:message.updated', onMessageUpdated);
+      socket.off('chat:message.deleted', onMessageDeleted);
+      socket.off('chat:conversation.read', onConversationRead);
+    };
+  }, [fetchMessages]);
+
+  useEffect(() => {
+    const conversationId = data?.conversation?.id;
+    if (!conversationId) return;
+    joinConversationRoom(conversationId, projectId);
+    return () => leaveConversationRoom(conversationId, projectId);
+  }, [data?.conversation?.id, projectId]);
 
   // ── Polling for new messages every 4 seconds ──────────────────────────
 
@@ -152,10 +243,15 @@ const ChatScreen: React.FC = () => {
   // ── Group messages with date separators ───────────────────────────────
 
   const groupedMessages: MessageGroup[] = useMemo(() => {
-    if (messages.length === 0) return [];
+    const source = searchQuery.trim()
+      ? messages.filter((m) =>
+          (m.content ?? '').toLowerCase().includes(searchQuery.trim().toLowerCase()),
+        )
+      : messages;
+    if (source.length === 0) return [];
 
     // Messages are shown inverted, so we process in reverse chronological order
-    const sorted = [...messages].sort(
+    const sorted = [...source].sort(
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
@@ -204,7 +300,12 @@ const ChatScreen: React.FC = () => {
 
     // Reverse for inverted FlatList (newest = index 0 = bottom)
     return result.reverse();
-  }, [messages]);
+  }, [messages, searchQuery]);
+
+  const headerMeta = useMemo(() => {
+    const parts = [projectTitle, displayCompanyName, isOnline ? 'Online' : 'Offline'].filter(Boolean);
+    return parts.join(' · ');
+  }, [projectTitle, displayCompanyName, isOnline]);
 
   // ── Pinned messages ───────────────────────────────────────────────────
 
@@ -221,11 +322,10 @@ const ChatScreen: React.FC = () => {
 
     setSending(true);
     try {
-      const newMsg = await sendMessageToUser(
-        userId,
-        text,
-        replyTo?.id,
-      );
+      const newMsg =
+        projectId
+          ? await sendMessageToProjectUser(projectId, userId, text, replyTo?.id)
+          : await sendMessageToUser(userId, text, replyTo?.id);
       setMessages((prev) => [...prev, newMsg]);
       setInputText('');
       setReplyTo(null);
@@ -370,11 +470,11 @@ const ChatScreen: React.FC = () => {
         { options, cancelButtonIndex: cancelIndex },
         (buttonIndex) => {
           if (buttonIndex === 0) {
-            toast.show({ type: 'info', text1: 'Camera coming soon' });
+            void handlePickImage(true);
           } else if (buttonIndex === 1) {
-            toast.show({ type: 'info', text1: 'Photo Library coming soon' });
+            void handlePickImage(false);
           } else if (buttonIndex === 2) {
-            toast.show({ type: 'info', text1: 'File picker coming soon' });
+            void handlePickFile();
           }
         },
       );
@@ -382,23 +482,77 @@ const ChatScreen: React.FC = () => {
       Alert.alert('Attach', undefined, [
         {
           text: 'Camera',
-          onPress: () =>
-            toast.show({ type: 'info', text1: 'Camera coming soon' }),
+          onPress: () => void handlePickImage(true),
         },
         {
           text: 'Photo Library',
-          onPress: () =>
-            toast.show({ type: 'info', text1: 'Photo Library coming soon' }),
+          onPress: () => void handlePickImage(false),
         },
         {
           text: 'File',
-          onPress: () =>
-            toast.show({ type: 'info', text1: 'File picker coming soon' }),
+          onPress: () => void handlePickFile(),
         },
         { text: 'Cancel', style: 'cancel' },
       ]);
     }
   };
+
+  const sendMediaMessage = useCallback(
+    async (kind: 'image' | 'file', uri: string, label: string) => {
+      try {
+        const message = projectId
+          ? await sendMessageToProjectUser(projectId, userId, label, undefined, kind, uri)
+          : await sendMessageToUser(userId, label, undefined, kind, uri);
+        setMessages((prev) => [...prev, message]);
+      } catch (err: any) {
+        toast.show({
+          type: 'error',
+          text1: 'Error',
+          text2: err?.message ?? 'Failed to send attachment',
+        });
+      }
+    },
+    [projectId, userId],
+  );
+
+  const handlePickImage = useCallback(
+    async (fromCamera: boolean) => {
+      const permission = fromCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') return;
+      const result = fromCamera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      await sendMediaMessage('image', asset.uri, asset.fileName || 'Photo');
+    },
+    [sendMediaMessage],
+  );
+
+  const handlePickFile = useCallback(async () => {
+    const file = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    if (file.canceled || !file.assets?.length) return;
+    const asset = file.assets[0];
+    await sendMediaMessage('file', asset.uri, asset.name || 'Attachment');
+  }, [sendMediaMessage]);
+
+  const handleSearchOnServer = useCallback(async () => {
+    if (!searchQuery.trim()) return;
+    try {
+      const found = await searchMessages(searchQuery.trim(), data?.conversation?.id);
+      if (found.length > 0) {
+        const first = found[0];
+        const index = groupedMessages.findIndex((g) => g.id === first.id);
+        if (index >= 0) {
+          flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+        }
+      }
+    } catch {
+      // Keep local search results when server search is unavailable.
+    }
+  }, [searchQuery, data?.conversation?.id, groupedMessages]);
 
   // ── Scroll-to-bottom FAB ──────────────────────────────────────────────
 
@@ -576,6 +730,23 @@ const ChatScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      {!userId ? (
+        <View style={styles.invalidState}>
+          <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.textTertiary} />
+          <Text style={styles.invalidStateTitle}>Chat unavailable</Text>
+          <Text style={styles.invalidStateText}>
+            This conversation could not be opened. Go back to chats and try again.
+          </Text>
+          <TouchableOpacity
+            style={styles.invalidStateBtn}
+            onPress={() => navigateToChatList(navigation)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.invalidStateBtnText}>Go to Chats</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+      <>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -612,10 +783,7 @@ const ChatScreen: React.FC = () => {
                 )}
               </View>
               <Text style={styles.headerStatus}>
-                {displayCompanyName && (
-                  <>{displayCompanyName} · </>
-                )}
-                {isOnline ? 'Online' : 'Offline'}
+                {headerMeta}
               </Text>
             </View>
 
@@ -623,18 +791,20 @@ const ChatScreen: React.FC = () => {
               <TouchableOpacity
                 style={styles.headerActionBtn}
                 activeOpacity={0.7}
-                onPress={() =>
-                  toast.show({ type: 'info', text1: 'Search in chat coming soon' })
-                }
+                onPress={() => setSearchVisible((prev) => !prev)}
               >
                 <Ionicons name="search" size={20} color={Colors.text} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.headerActionBtn}
                 activeOpacity={0.7}
-                onPress={() =>
-                  toast.show({ type: 'info', text1: 'More options coming soon' })
-                }
+                onPress={() => {
+                  Alert.alert('Chat options', undefined, [
+                    { text: 'Refresh', onPress: () => void fetchMessages(true) },
+                    { text: 'Clear search', onPress: () => setSearchQuery('') },
+                    { text: 'Cancel', style: 'cancel' },
+                  ]);
+                }}
               >
                 <Ionicons
                   name="ellipsis-vertical"
@@ -645,6 +815,26 @@ const ChatScreen: React.FC = () => {
             </View>
           </View>
         </View>
+
+        {searchVisible && (
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={16} color={Colors.textTertiary} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search in this chat..."
+              placeholderTextColor={Colors.textTertiary}
+              style={styles.searchInput}
+              returnKeyType="search"
+              onSubmitEditing={() => void handleSearchOnServer()}
+            />
+            {!!searchQuery && (
+              <TouchableOpacity onPress={() => setSearchQuery('')} activeOpacity={0.7}>
+                <Ionicons name="close-circle" size={16} color={Colors.textTertiary} />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {/* Pinned messages banner */}
         {renderPinnedBanner()}
@@ -787,6 +977,8 @@ const ChatScreen: React.FC = () => {
           }}
         />
       </KeyboardAvoidingView>
+      </>
+      )}
     </SafeAreaView>
   );
 };
@@ -795,6 +987,34 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.chatBg,
+  },
+  invalidState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+  },
+  invalidStateTitle: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    marginTop: Spacing.md,
+  },
+  invalidStateText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+    textAlign: 'center',
+  },
+  invalidStateBtn: {
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+  },
+  invalidStateBtnText: {
+    ...Typography.captionBold,
+    color: Colors.surface,
   },
   flex: {
     flex: 1,
@@ -809,20 +1029,23 @@ const styles = StyleSheet.create({
   headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 56,
-    paddingHorizontal: Spacing.sm,
+    minHeight: 58,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
   },
   backBtn: {
-    padding: Spacing.sm,
-    marginRight: Spacing.xs,
+    padding: Spacing.xs,
+    marginRight: 2,
   },
   headerInfo: {
     flex: 1,
-    marginLeft: Spacing.sm,
+    marginLeft: Spacing.xs,
+    marginRight: Spacing.xs,
   },
   headerNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
   },
   headerName: {
     ...Typography.bodyBold,
@@ -833,7 +1056,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 8,
-    marginLeft: Spacing.xs,
   },
   headerRoleBadgeIndividual: {
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
@@ -847,13 +1069,36 @@ const styles = StyleSheet.create({
     ...Typography.small,
     color: 'rgba(255, 255, 255, 0.8)',  // Semi-transparent white
     marginTop: 2,
+    lineHeight: 14,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   headerActionBtn: {
-    padding: Spacing.sm,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.xs,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.caption,
+    color: Colors.text,
+    paddingVertical: Spacing.sm,
+    marginLeft: Spacing.xs,
   },
 
   // Pinned banner
@@ -1099,12 +1344,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
-    paddingHorizontal: Spacing.sm,
+    paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
   },
   attachBtn: {
     padding: Spacing.xs,
-    marginBottom: Spacing.xs,
+    marginBottom: 6,
   },
   inputContainer: {
     flex: 1,
@@ -1129,11 +1374,15 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.xs,
+    marginBottom: 6,
   },
   micBtn: {
-    padding: Spacing.sm,
-    marginBottom: Spacing.xs,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
   },
 });
 

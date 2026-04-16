@@ -71,8 +71,16 @@ export type BookingsStackParamList = {
 };
 
 export type ChatStackParamList = {
-  ConversationsList: undefined;
-  Chat: { userId: string; userName?: string };
+  ChatList: undefined;
+  ChatScreen: {
+    userId: string;
+    displayName: string;
+    avatarUrl?: string | null;
+    role?: string;
+    companyName?: string;
+    projectId?: string;
+    projectTitle?: string;
+  };
 };
 
 export type ProjectsStackParamList = {

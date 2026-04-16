@@ -67,9 +67,11 @@ const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
 
   const filtered = conversations.filter((conv) => {
     if (!searchQuery.trim()) return true;
-    return conv.otherUser.displayName
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase());
+    const query = searchQuery.toLowerCase();
+    return (
+      conv.otherUser.displayName.toLowerCase().includes(query) ||
+      (conv.project?.title ?? '').toLowerCase().includes(query)
+    );
   });
 
   // ── Forward handler ───────────────────────────────────────────────────
@@ -113,6 +115,11 @@ const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
         {item.lastMessage?.content && (
           <Text style={styles.itemPreview} numberOfLines={1}>
             {item.lastMessage.content}
+          </Text>
+        )}
+        {!!item.project?.title && (
+          <Text style={styles.itemProject} numberOfLines={1}>
+            {item.project.title}
           </Text>
         )}
       </View>
@@ -309,6 +316,11 @@ const styles = StyleSheet.create({
   itemPreview: {
     ...Typography.caption,
     color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  itemProject: {
+    ...Typography.small,
+    color: Colors.primary,
     marginTop: 2,
   },
 

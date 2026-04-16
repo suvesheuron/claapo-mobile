@@ -268,12 +268,12 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           )}
         </Card>
 
-        {/* From / To */}
+        {/* Bill From / Bill To */}
         <Card style={styles.section}>
           <View style={styles.partyRow}>
             {/* From Section */}
             <View style={styles.partyCol}>
-              <Text style={styles.partyLabel}>From</Text>
+              <Text style={styles.partyLabel}>Bill From</Text>
               <Text style={styles.partyName}>{getDisplayName(invoice.issuer)}</Text>
               {invoice.issuer?.email && (
                 <Text style={styles.partyEmail}>{invoice.issuer.email}</Text>
@@ -306,7 +306,8 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               {(invoice.issuerDetails?.bankName || 
                 invoice.issuerDetails?.bankAccountName || 
                 invoice.issuerDetails?.bankAccountNumber || 
-                invoice.issuerDetails?.ifscCode) && (
+                invoice.issuerDetails?.ifscCode ||
+                invoice.issuerDetails?.upiId) && (
                 <View style={styles.bankDetails}>
                   <Text style={styles.bankDetailsLabel}>Bank details</Text>
                   {invoice.issuerDetails?.bankName && (
@@ -325,6 +326,11 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
                       IFSC {invoice.issuerDetails.ifscCode}
                     </Text>
                   )}
+                  {invoice.issuerDetails?.upiId && (
+                    <Text style={styles.bankDetailText}>
+                      UPI {invoice.issuerDetails.upiId}
+                    </Text>
+                  )}
                 </View>
               )}
             </View>
@@ -333,7 +339,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
             
             {/* To Section */}
             <View style={styles.partyCol}>
-              <Text style={styles.partyLabel}>To</Text>
+              <Text style={styles.partyLabel}>Bill To</Text>
               <Text style={styles.partyName}>{getDisplayName(invoice.recipient)}</Text>
               {invoice.recipient?.email && (
                 <Text style={styles.partyEmail}>{invoice.recipient.email}</Text>
@@ -495,9 +501,9 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           )}
         </Card>
 
-        {/* Line Items */}
+        {/* Particulars */}
         <Card style={styles.section}>
-          <Text style={styles.sectionLabel}>Line Items</Text>
+          <Text style={styles.sectionLabel}>Particulars</Text>
           {/* Table Header */}
           <View style={styles.tableHeader}>
             <Text style={[styles.tableHeaderText, { flex: 2 }]}>Description</Text>
@@ -535,6 +541,34 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               <Text style={styles.grandTotalValue}>
                 {formatPaise(invoice.totalAmount)}
               </Text>
+            </View>
+          </View>
+        </Card>
+
+        <Card style={styles.section}>
+          <View style={styles.payableSignatureRow}>
+            <View style={styles.signatureCol}>
+              <Text style={styles.sectionLabel}>Signature</Text>
+              <View style={styles.signatureLine} />
+              <Text style={styles.signatureHint}>Authorised Signatory</Text>
+            </View>
+            <View style={styles.payableCol}>
+              <Text style={styles.sectionLabel}>Bill Payable To</Text>
+              {!!invoice.issuerDetails?.bankAccountName && (
+                <Text style={styles.payableText}>{invoice.issuerDetails.bankAccountName}</Text>
+              )}
+              {!!invoice.issuerDetails?.bankName && (
+                <Text style={styles.payableSubText}>{invoice.issuerDetails.bankName}</Text>
+              )}
+              {!!invoice.issuerDetails?.bankAccountNumber && (
+                <Text style={styles.payableSubText}>A/c {invoice.issuerDetails.bankAccountNumber}</Text>
+              )}
+              {!!invoice.issuerDetails?.ifscCode && (
+                <Text style={styles.payableSubText}>IFSC {invoice.issuerDetails.ifscCode}</Text>
+              )}
+              {!!invoice.issuerDetails?.upiId && (
+                <Text style={styles.payableSubText}>UPI {invoice.issuerDetails.upiId}</Text>
+              )}
             </View>
           </View>
         </Card>
@@ -853,5 +887,38 @@ const styles = StyleSheet.create({
   },
   attachmentButtonWrap: {
     marginTop: Spacing.md,
+  },
+  payableSignatureRow: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  signatureCol: {
+    flex: 1,
+  },
+  signatureLine: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
+  signatureHint: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+  },
+  payableCol: {
+    flex: 1,
+    borderLeftWidth: 1,
+    borderLeftColor: Colors.borderLight,
+    paddingLeft: Spacing.md,
+  },
+  payableText: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    marginBottom: 2,
+  },
+  payableSubText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
 });

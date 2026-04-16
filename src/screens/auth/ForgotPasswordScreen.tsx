@@ -146,7 +146,7 @@ export default function ForgotPasswordScreen() {
         text1: 'Password Reset',
         text2: 'You can now login with your new password',
       });
-      navigation.navigate('Login');
+      navigation.replace('Login');
     } catch (err: any) {
       const message =
         err?.payload?.message || err?.message || 'Failed to reset password';

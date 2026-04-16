@@ -94,7 +94,7 @@ export default function CancelRequestsScreen({ navigation }: any) {
   const renderRequestCard = ({ item }: { item: BookingRequest }) => {
     const projectName = item.project?.title ?? 'Unknown Project';
     const roleName = item.projectRole?.roleName ?? (item.target?.role === 'vendor' ? 'Vendor' : 'Crew');
-    const reason = item.cancellationReason || 'No reason provided';
+    const reason = item.cancelReason || 'No reason provided';
 
     return (
       <View style={styles.requestCard}>

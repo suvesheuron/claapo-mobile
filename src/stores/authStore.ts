@@ -30,6 +30,7 @@ interface JwtPayload {
   sub: string;
   email: string;
   role: UserRole;
+  mainUserId?: string | null;
   exp: number;
   iat: number;
 }
@@ -73,7 +74,12 @@ function decodeJwt(token: string): JwtPayload | null {
 function userFromJwt(token: string): AuthUser | null {
   const payload = decodeJwt(token);
   if (!payload) return null;
-  return { id: payload.sub, email: payload.email, role: payload.role };
+  return {
+    id: payload.sub,
+    email: payload.email,
+    role: payload.role,
+    mainUserId: payload.mainUserId ?? null,
+  };
 }
 
 // ─── Store ───────────────────────────────────────────────────────────────────

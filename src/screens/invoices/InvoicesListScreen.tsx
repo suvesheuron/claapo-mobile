@@ -17,6 +17,7 @@ import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import EmptyState from '../../components/ui/EmptyState';
 import { getInvoices } from '../../api/endpoints/invoices';
+import { getProjectsWithStats, type ProjectWithStats } from '../../api/endpoints/projects';
 import { formatPaise } from '../../utils/currency';
 import { useAuthStore } from '../../stores/authStore';
 import type { Invoice, InvoiceStatus } from '../../types/models';
@@ -40,6 +41,8 @@ const statusColors: Record<InvoiceStatus, { text: string; bg: string }> = {
 export default function InvoicesListScreen({ navigation, route }: any) {
   const user = useAuthStore((s) => s.user);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [projects, setProjects] = useState<ProjectWithStats[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<InvoiceStatus | 'all'>('all');
@@ -56,20 +59,38 @@ export default function InvoicesListScreen({ navigation, route }: any) {
     setLoading(true);
     setError(null);
     try {
-      const data = await getInvoices();
-      setInvoices(data);
+      const projectScoped = await getInvoices(selectedProjectId ?? undefined);
+      const filteredData = projectScoped.filter((inv) => {
+        // Drafts created by individual/vendor should not be shown to company before send.
+        if (user?.role === 'company' && inv.status === 'draft') {
+          const issuerRole = inv.issuer?.role;
+          if (issuerRole === 'individual' || issuerRole === 'vendor') return false;
+        }
+        return true;
+      });
+      setInvoices(filteredData);
     } catch (err: any) {
       setError(err?.message ?? 'Failed to load invoices');
     } finally {
       setLoading(false);
+    }
+  }, [selectedProjectId, user?.role]);
+
+  const fetchProjects = useCallback(async () => {
+    try {
+      const data = await getProjectsWithStats(100);
+      setProjects(data);
+    } catch {
+      setProjects([]);
     }
   }, []);
 
   // Refetch whenever this screen comes back into focus (e.g. after creating an invoice).
   useFocusEffect(
     useCallback(() => {
+      fetchProjects();
       fetchInvoices();
-    }, [fetchInvoices]),
+    }, [fetchInvoices, fetchProjects]),
   );
 
   const filtered =
@@ -196,8 +217,46 @@ export default function InvoicesListScreen({ navigation, route }: any) {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Filter Tabs */}
+      {!selectedProjectId && (
+        <FlatList
+          data={projects}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={projects.length ? styles.list : styles.emptyContainer}
+          renderItem={({ item }) => {
+            const count = item.invoiceCount ?? 0;
+            return (
+              <TouchableOpacity
+                activeOpacity={count > 0 ? 0.7 : 1}
+                onPress={() => {
+                  if (count > 0) setSelectedProjectId(item.id);
+                }}
+                style={styles.card}
+              >
+                <View style={styles.cardContent}>
+                  <View style={styles.cardIcon}>
+                    <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+                  </View>
+                  <View style={styles.cardMain}>
+                    <Text style={styles.invoiceNumber}>{item.title}</Text>
+                    <Text style={styles.projectText}>{count > 0 ? `${count} invoices` : 'No invoices yet'}</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={
+            <EmptyState icon="folder-outline" title="No projects yet" subtitle="Select a project to view invoices" />
+          }
+        />
+      )}
+
+      {selectedProjectId && (
+        <>
       <View style={styles.tabBar}>
+        <TouchableOpacity onPress={() => setSelectedProjectId(null)} style={{ marginRight: Spacing.sm }}>
+          <Ionicons name="arrow-back" size={20} color={Colors.text} />
+        </TouchableOpacity>
+      {/* Filter Tabs */}
         {TABS.map((tab) => {
           const isActive = activeTab === tab.value;
           return (
@@ -371,6 +430,8 @@ export default function InvoicesListScreen({ navigation, route }: any) {
         >
           <Ionicons name="add" size={28} color={Colors.surface} />
         </TouchableOpacity>
+      )}
+      </>
       )}
 
       {/* Date Pickers */}
@@ -546,6 +607,9 @@ const styles = StyleSheet.create({
     padding: Spacing.screenPadding,
     paddingTop: Spacing.md,
     paddingBottom: 80,
+  },
+  emptyContainer: {
+    flexGrow: 1,
   },
   card: {
     marginBottom: Spacing.md,

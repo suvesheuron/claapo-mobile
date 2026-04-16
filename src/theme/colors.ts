@@ -1,14 +1,14 @@
 /**
- * Claapo design system — aligned with crewcall-frontend (index.css).
- * Primary: #3B5BDB, Accent: #F4C430, Success: #22C55E, Error: #F40F02, Surface: #F3F4F6
+ * Claapo design system.
+ * Primary: #3678F1, Accent: #F4C430, Success: #22C55E, Error: #F40F02, Light Grey: #F3F4F6
  * Glass theme: semi-transparent surfaces for Apple-like frosted glass look.
  */
 export const Colors = {
-  primary: '#3B5BDB',
-  primaryDark: '#2F4AC2',
-  primaryDarker: '#253D99',
-  primaryLight: '#EEF2FF',
-  primaryLighter: '#E0E7FF',
+  primary: '#3678F1',
+  primaryDark: '#2E67CF',
+  primaryDarker: '#2655AA',
+  primaryLight: '#E8F0FE',
+  primaryLighter: '#DCE8FD',
   accent: '#F4C430',
   accentDark: '#D97706',
   accentLight: '#FEF3C7',
@@ -31,20 +31,20 @@ export const Colors = {
   
   // ✅ NEW: Gradient colors for premium look
   gradients: {
-    primary: ['#3B5BDB', '#2F4AC2'],
+    primary: ['#3678F1', '#2E67CF'],
     success: ['#22C55E', '#16A34A'],
     warning: ['#F4C430', '#D97706'],
     error: ['#F40F02', '#DC2626'],
-    brand: ['#3B5BDB', '#7C3AED'],
+    brand: ['#3678F1', '#7C3AED'],
     sunset: ['#F4C430', '#F40F02'],
-    ocean: ['#3B5BDB', '#06B6D4'],
+    ocean: ['#3678F1', '#06B6D4'],
   },
   
   // ✅ NEW: Semantic status colors with better contrast
   status: {
     pending: { bg: '#FEF3C7', text: '#92400E', border: '#FCD34D' },
-    accepted: { bg: '#DBEAFE', text: '#1E40AF', border: '#93C5FD' },
-    locked: { bg: '#C7D2FE', text: '#3730A3', border: '#818CF8' },
+    accepted: { bg: '#E8F0FE', text: '#2655AA', border: '#8DB2FA' },
+    locked: { bg: '#DCE8FD', text: '#2655AA', border: '#6C9AF6' },
     declined: { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' },
     completed: { bg: '#D1FAE5', text: '#065F46', border: '#6EE7B7' },
     cancelled: { bg: '#F3F4F6', text: '#374151', border: '#D1D5DB' },
@@ -54,12 +54,12 @@ export const Colors = {
   glass: 'rgba(255, 255, 255, 0.72)',
   glassBorder: 'rgba(255, 255, 255, 0.45)',
   glassDark: 'rgba(243, 244, 246, 0.85)',
-  glassPrimary: 'rgba(59, 91, 219, 0.12)',
+  glassPrimary: 'rgba(54, 120, 241, 0.12)',
   glassTabBar: 'rgba(255, 255, 255, 0.82)',
   glassCard: 'rgba(255, 255, 255, 0.65)',
   overlay: 'rgba(0, 0, 0, 0.25)',
   // Chat specific
-  chatOutgoing: '#EEF2FF',
+  chatOutgoing: '#E8F0FE',
   chatIncoming: '#FFFFFF',
   chatBg: '#F3F4F6',
   // Status colors (brand-aligned)
@@ -69,10 +69,10 @@ export const Colors = {
   statusAcceptedBg: '#DCFCE7',
   statusDeclined: '#F40F02',
   statusDeclinedBg: '#FEE2E2',
-  statusCompleted: '#3B5BDB',
-  statusCompletedBg: '#EEF2FF',
+  statusCompleted: '#3678F1',
+  statusCompletedBg: '#E8F0FE',
   statusCancelled: '#6B7280',
   statusCancelledBg: '#F3F4F6',
-  statusLocked: '#3B5BDB',
-  statusLockedBg: '#EEF2FF',
+  statusLocked: '#3678F1',
+  statusLockedBg: '#E8F0FE',
 };

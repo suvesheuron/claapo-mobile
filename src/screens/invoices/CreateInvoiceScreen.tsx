@@ -9,6 +9,7 @@ import {
   Platform,
   Modal,
   Pressable,
+  ActionSheetIOS,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +17,13 @@ import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
-import { createInvoice } from '../../api/endpoints/invoices';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import {
+  createInvoice,
+  getInvoiceAttachmentUploadUrl,
+  addInvoiceAttachment,
+} from '../../api/endpoints/invoices';
 import { getIncomingBookings } from '../../api/endpoints/bookings';
 import { getProjectDetail } from '../../api/endpoints/projects';
 import { formatPaise } from '../../utils/currency';
@@ -24,12 +31,21 @@ import type { Project } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
 import { useFocusEffect } from '@react-navigation/native';
+import { getMyProfile } from '../../api/endpoints/profile';
 
 interface LineItem {
   key: string;
   description: string;
   quantity: string;
   unitPrice: string;
+}
+
+interface PendingAttachment {
+  key: string;
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
 }
 
 function generateKey(): string {
@@ -58,6 +74,8 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
   const [duePickerVisible, setDuePickerVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [projectsLoading, setProjectsLoading] = useState(true);
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [hasValidGst, setHasValidGst] = useState(false);
   const user = useAuthStore((s) => s.user);
 
   // Get params from calendar date click (optional)
@@ -119,7 +137,121 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
     })();
   }, [initialProjectId, initialBooking]);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const profile: any = await getMyProfile();
+        const gst =
+          profile?.individualProfile?.gstNumber
+          ?? profile?.vendorProfile?.gstNumber
+          ?? null;
+        if (typeof gst === 'string') {
+          const valid = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gst.trim().toUpperCase());
+          setHasValidGst(valid);
+          return;
+        }
+      } catch {
+        // keep false
+      }
+      setHasValidGst(false);
+    })();
+  }, []);
+
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
+
+  const removeAttachment = (key: string) => {
+    setAttachments((prev) => prev.filter((a) => a.key !== key));
+  };
+
+  const addPickedAttachment = (att: Omit<PendingAttachment, 'key'>) => {
+    setAttachments((prev) => [
+      ...prev,
+      { key: generateKey(), ...att },
+    ]);
+  };
+
+  const pickFromLibrary = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission needed', 'Please allow access to photo library.');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: false,
+      quality: 0.85,
+    });
+    if (picked.canceled) return;
+    const asset = picked.assets?.[0];
+    if (!asset?.uri) return;
+    addPickedAttachment({
+      uri: asset.uri,
+      name: asset.fileName ?? `image-${Date.now()}.jpg`,
+      mimeType: asset.mimeType ?? 'image/jpeg',
+      size: asset.fileSize ?? 0,
+    });
+  };
+
+  const pickFromCamera = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission needed', 'Please allow camera access.');
+      return;
+    }
+    const picked = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.85,
+    });
+    if (picked.canceled) return;
+    const asset = picked.assets?.[0];
+    if (!asset?.uri) return;
+    addPickedAttachment({
+      uri: asset.uri,
+      name: asset.fileName ?? `camera-${Date.now()}.jpg`,
+      mimeType: asset.mimeType ?? 'image/jpeg',
+      size: asset.fileSize ?? 0,
+    });
+  };
+
+  const pickDocumentFile = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      multiple: false,
+      copyToCacheDirectory: true,
+      type: '*/*',
+    });
+    if (result.canceled) return;
+    const file = result.assets?.[0];
+    if (!file?.uri) return;
+    addPickedAttachment({
+      uri: file.uri,
+      name: file.name ?? `file-${Date.now()}`,
+      mimeType: file.mimeType ?? 'application/octet-stream',
+      size: file.size ?? 0,
+    });
+  };
+
+  const openAttachmentOptions = () => {
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['Camera', 'Photo Library', 'File', 'Cancel'],
+          cancelButtonIndex: 3,
+        },
+        (index) => {
+          if (index === 0) void pickFromCamera();
+          if (index === 1) void pickFromLibrary();
+          if (index === 2) void pickDocumentFile();
+        },
+      );
+      return;
+    }
+    Alert.alert('Attach File', 'Choose source', [
+      { text: 'Camera', onPress: () => void pickFromCamera() },
+      { text: 'Photo Library', onPress: () => void pickFromLibrary() },
+      { text: 'File', onPress: () => void pickDocumentFile() },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
   const updateLineItem = (key: string, field: keyof LineItem, value: string) => {
     setLineItems((prev) =>
@@ -148,7 +280,7 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
   };
 
   const subtotal = lineItems.reduce((sum, item) => sum + getItemAmount(item), 0);
-  const gst = Math.round(subtotal * 0.18);
+  const gst = hasValidGst ? Math.round(subtotal * 0.18) : 0;
   const total = subtotal + gst;
 
   const handleCreate = async () => {
@@ -201,7 +333,7 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
 
     setLoading(true);
     try {
-      await createInvoice({
+      const created = await createInvoice({
         projectId: selectedProjectId,
         recipientUserId,
         lineItems: validItems.map((item) => ({
@@ -211,8 +343,36 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
         })),
         dueDate: dueDate || undefined,
       });
+      if (created?.id && attachments.length > 0) {
+        for (const att of attachments) {
+          try {
+            const upload = await getInvoiceAttachmentUploadUrl(created.id, att.mimeType);
+            const fileResp = await fetch(att.uri);
+            const blob = await fileResp.blob();
+            await fetch(upload.uploadUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': att.mimeType || 'application/octet-stream' },
+              body: blob,
+            });
+            await addInvoiceAttachment(created.id, {
+              fileKey: upload.key,
+              fileName: att.name,
+              mimeType: att.mimeType || 'application/octet-stream',
+              size: att.size || blob.size || 0,
+            });
+          } catch {
+            // keep invoice creation successful even if one attachment fails
+          }
+        }
+      }
       Alert.alert('Success', 'Invoice created successfully', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+        {
+          text: 'OK',
+          onPress: () => {
+            if (created?.id) navigation.replace('InvoiceDetail', { invoiceId: created.id });
+            else navigation.goBack();
+          },
+        },
       ]);
     } catch (err: any) {
       Alert.alert('Error', err?.message ?? 'Failed to create invoice');
@@ -319,10 +479,10 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
           )}
         </Card>
 
-        {/* Line Items */}
+        {/* Particulars */}
         <Card style={styles.section}>
           <View style={styles.lineItemsHeader}>
-            <Text style={styles.sectionLabel}>Line Items</Text>
+            <Text style={styles.sectionLabel}>Particulars</Text>
             <TouchableOpacity style={styles.addItemBtn} onPress={addLineItem}>
               <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
               <Text style={styles.addItemText}>Add Item</Text>
@@ -383,7 +543,7 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
             <Text style={styles.totalValue}>{formatPaise(subtotal)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>GST (18%)</Text>
+            <Text style={styles.totalLabel}>{hasValidGst ? 'GST (18%)' : 'GST (Not Applied)'}</Text>
             <Text style={styles.totalValue}>{formatPaise(gst)}</Text>
           </View>
           <View style={[styles.totalRow, styles.grandTotalRow]}>
@@ -396,7 +556,9 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
         <View style={styles.gstNote}>
           <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} style={styles.gstNoteIcon} />
           <Text style={styles.gstNoteText}>
-            GST @ 18% is auto-calculated and added to your invoice total.
+            {hasValidGst
+              ? 'GST @ 18% is auto-calculated and added to your invoice total.'
+              : 'GST is not applied because no valid GST number is present on your profile.'}
             The invoice will be created as a <Text style={styles.gstNoteBold}>Draft</Text> — you can review and send it from the invoice detail page.
           </Text>
         </View>
@@ -433,6 +595,32 @@ export default function CreateInvoiceScreen({ navigation, route }: any) {
                 if (selected) setDueDate(`${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, '0')}-${String(selected.getDate()).padStart(2, '0')}`);
               }}
             />
+          )}
+        </Card>
+
+        {/* Attach Files */}
+        <Card style={styles.section}>
+          <View style={styles.lineItemsHeader}>
+            <Text style={styles.sectionLabel}>Attach File</Text>
+            <TouchableOpacity style={styles.addItemBtn} onPress={openAttachmentOptions}>
+              <Ionicons name="attach-outline" size={18} color={Colors.primary} />
+              <Text style={styles.addItemText}>Camera/Image/File</Text>
+            </TouchableOpacity>
+          </View>
+          {attachments.length === 0 ? (
+            <Text style={styles.emptyAttachmentText}>No files attached</Text>
+          ) : (
+            <View style={styles.attachmentList}>
+              {attachments.map((att) => (
+                <View key={att.key} style={styles.attachmentRow}>
+                  <Ionicons name="document-text-outline" size={16} color={Colors.textTertiary} />
+                  <Text style={styles.attachmentName} numberOfLines={1}>{att.name}</Text>
+                  <TouchableOpacity onPress={() => removeAttachment(att.key)}>
+                    <Ionicons name="close-circle" size={18} color={Colors.error} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
           )}
         </Card>
 
@@ -671,5 +859,28 @@ const styles = StyleSheet.create({
   gstNoteBold: {
     fontWeight: '600',
     color: Colors.text,
+  },
+  emptyAttachmentText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  attachmentList: {
+    gap: Spacing.sm,
+  },
+  attachmentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    borderRadius: Spacing.borderRadius,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  attachmentName: {
+    ...Typography.caption,
+    color: Colors.text,
+    flex: 1,
   },
 });

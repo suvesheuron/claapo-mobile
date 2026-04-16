@@ -16,6 +16,7 @@ interface InputProps {
   label?: string;
   value: string;
   onChangeText: (text: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   error?: string;
   secureTextEntry?: boolean;
@@ -25,6 +26,7 @@ interface InputProps {
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
   multiline?: boolean;
+  numberOfLines?: number;
   editable?: boolean;
   maxLength?: number;
   required?: boolean;
@@ -35,6 +37,7 @@ const Input: React.FC<InputProps> = ({
   label,
   value,
   onChangeText,
+  onBlur,
   placeholder,
   error,
   secureTextEntry = false,
@@ -44,6 +47,7 @@ const Input: React.FC<InputProps> = ({
   rightIcon,
   onRightIconPress,
   multiline = false,
+  numberOfLines,
   editable = true,
   maxLength,
   required = false,
@@ -96,8 +100,12 @@ const Input: React.FC<InputProps> = ({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onBlur={() => {
+            setIsFocused(false);
+            onBlur?.();
+          }}
           multiline={multiline}
+          numberOfLines={numberOfLines}
           editable={editable}
           maxLength={maxLength}
           textAlignVertical={multiline ? 'top' : 'center'}

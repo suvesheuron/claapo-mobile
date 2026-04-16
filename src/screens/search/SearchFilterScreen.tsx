@@ -178,11 +178,11 @@ export default function SearchFilterScreen({ navigation }: any) {
 
         <View style={styles.cardActions}>
           <Button
-            title="Book Crew"
-            onPress={() => handleBookUser(user)}
+            title="View Profile"
+            onPress={() => handleViewProfile(user)}
             size="sm"
             fullWidth
-            icon="calendar-outline"
+            icon="person-outline"
           />
         </View>
       </View>
@@ -235,11 +235,11 @@ export default function SearchFilterScreen({ navigation }: any) {
 
         <View style={styles.cardActions}>
           <Button
-            title="Book Vendor"
-            onPress={() => handleBookUser(user)}
+            title="View Profile"
+            onPress={() => handleViewProfile(user)}
             size="sm"
             fullWidth
-            icon="calendar-outline"
+            icon="person-outline"
           />
         </View>
       </View>

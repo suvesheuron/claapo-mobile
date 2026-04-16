@@ -9,7 +9,7 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { BookingRequest } from '../../types/models';
@@ -47,6 +47,7 @@ interface Props {
 }
 
 const CancelRequestsScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -247,7 +248,7 @@ const CancelRequestsScreen: React.FC<Props> = ({ navigation }) => {
         keyExtractor={(item) => item.id}
         renderItem={renderCard}
         contentContainerStyle={
-          requests.length === 0 ? styles.emptyContainer : styles.listContent
+          requests.length === 0 ? styles.emptyContainer : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
         }
         refreshControl={
           <RefreshControl

@@ -10,30 +10,21 @@ export interface ChatThreadParams {
   projectTitle?: string;
 }
 
-function tryNavigate(navigation: any, route: string, params?: object) {
-  try {
-    navigation.navigate(route as never, params as never);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * Chat threads live under the Chat tab stack. `navigation.navigate()` does not throw
+ * when a route name is missing (only a dev warning), so we must not use try/catch
+ * to "probe" for ChatScreen — always navigate via the Chat tab.
+ */
 export function navigateToChatList(navigation: NavigationProp<Record<string, object | undefined>> | any) {
-  if (tryNavigate(navigation, 'ChatList')) return;
-  if (tryNavigate(navigation, 'Chat', { screen: 'ChatList' })) return;
-  const parent = navigation.getParent?.();
-  if (parent && tryNavigate(parent, 'Chat', { screen: 'ChatList' })) return;
+  navigation.navigate('Chat' as never, { screen: 'ChatList' } as never);
 }
 
 export function navigateToChatThread(
   navigation: NavigationProp<Record<string, object | undefined>> | any,
   params: ChatThreadParams,
 ) {
-  if (tryNavigate(navigation, 'ChatScreen', params)) return;
-  if (tryNavigate(navigation, 'Chat', { screen: 'ChatScreen', params })) return;
-  const parent = navigation.getParent?.();
-  if (parent && tryNavigate(parent, 'Chat', { screen: 'ChatScreen', params })) return;
-  // Last fallback to chat list to avoid dead-ends.
-  navigateToChatList(navigation);
+  navigation.navigate('Chat' as never, {
+    screen: 'ChatScreen',
+    params,
+  } as never);
 }

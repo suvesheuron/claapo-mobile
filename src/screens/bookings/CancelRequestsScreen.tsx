@@ -22,6 +22,7 @@ import Card from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Avatar from '../../components/ui/Avatar';
 import EmptyState from '../../components/ui/EmptyState';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 function getRequesterName(booking: BookingRequest): string {
   const user = booking.requester;
@@ -248,7 +249,7 @@ const CancelRequestsScreen: React.FC<Props> = ({ navigation }) => {
         keyExtractor={(item) => item.id}
         renderItem={renderCard}
         contentContainerStyle={
-          requests.length === 0 ? styles.emptyContainer : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
+          requests.length === 0 ? styles.emptyContainer : [styles.listContent, { paddingBottom: TAB_BAR_HEIGHT + 90 + insets.bottom }]
         }
         refreshControl={
           <RefreshControl

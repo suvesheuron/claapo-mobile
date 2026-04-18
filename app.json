@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.claapo.mobile",
+      "softwareKeyboardLayoutMode": "resize",
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#3B5BDB",
@@ -32,15 +33,9 @@
     "extra": {
       "apiBaseUrl": "https://claapo-backend.onrender.com/v1",
       "eas": {
-        "projectId": "a1a78327-99f4-4c15-a413-9fb73433e77b"
+        "projectId": "9db73c69-ab87-4b5a-8d02-b625ba0fec93"
       }
     },
-    "owner": "adityahurde01",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/a1a78327-99f4-4c15-a413-9fb73433e77b"
-    }
+    "owner": "suveshpandey"
   }
 }

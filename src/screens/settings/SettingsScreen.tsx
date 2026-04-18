@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import { useAuthStore } from '../../stores/authStore';
 import Button from '../../components/ui/Button';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 interface SettingsItem {
   icon: keyof typeof Ionicons.glyphMap;
@@ -111,8 +112,7 @@ export default function SettingsScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 90 + insets.bottom }]}
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_HEIGHT + 30 + insets.bottom }]}
       >
         {sections.map((section) => (
           <View key={section.title} style={styles.section}>
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 90,
+    paddingBottom: 30,
   },
   section: {
     marginBottom: Spacing.xxl,

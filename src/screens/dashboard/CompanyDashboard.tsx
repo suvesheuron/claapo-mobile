@@ -29,6 +29,7 @@ import type { Project, BookingRequest } from '../../types/models';
 import CalendarWidget from '../../components/CalendarWidget';
 import { useAuthStore } from '../../stores/authStore';
 import { navigateToChatList, navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -442,12 +443,19 @@ export default function CompanyDashboard() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Welcome,</Text>
-            <Text style={styles.displayName}>{companyName}</Text>
+          <View style={styles.headerContent}>
+            <View style={styles.headerIconCircle}>
+              <Text style={styles.headerIconText}>{companyName.charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={styles.headerText}>
+              <Text style={styles.greeting}>Welcome back,</Text>
+              <Text style={styles.displayName}>{companyName}</Text>
+            </View>
           </View>
           <TouchableOpacity style={styles.bellContainer} onPress={() => navigation.navigate('Notifications')}>
-            <Ionicons name="notifications-outline" size={24} color={Colors.text} />
+            <View style={styles.bellIconContainer}>
+              <Ionicons name="notifications-outline" size={22} color={Colors.primary} />
+            </View>
             <View style={styles.bellBadge} />
           </TouchableOpacity>
         </View>
@@ -511,21 +519,29 @@ export default function CompanyDashboard() {
           )}
         </View>
 
-        {/* Quick Links — Requests, Chats, Notifications */}
+        {/* Quick Links — Invoices, Chats, Notifications (aligned with web company nav) */}
         <View style={styles.quickLinksGrid}>
           {[
-            { label: 'Requests', icon: 'people' as const, desc: 'Booking requests', screen: 'ProjectsList' },
-            { label: 'Chats', icon: 'chatbubble' as const, desc: 'Open conversations', screen: 'Conversations' },
-            { label: 'Notifications', icon: 'notifications' as const, desc: 'Project updates', screen: 'Notifications' },
+            { label: 'Invoices', icon: 'document-text' as const, desc: 'View and manage invoices', screen: 'InvoicesList' as const },
+            { label: 'Chats', icon: 'chatbubble' as const, desc: 'Open conversations', screen: 'Conversations' as const },
+            { label: 'Notifications', icon: 'notifications' as const, desc: 'Project updates', screen: 'Notifications' as const },
           ].map((link, i) => (
             <TouchableOpacity
               key={i}
               style={styles.quickLinkCard}
               onPress={() => {
-                if (link.screen === 'Conversations') {
-                  navigateToChatList(navigation);
-                } else {
-                  navigation.navigate('Projects', { screen: link.screen });
+                switch (link.screen) {
+                  case 'Conversations':
+                    navigateToChatList(navigation);
+                    break;
+                  case 'InvoicesList':
+                    navigation.navigate('InvoicesList');
+                    break;
+                  case 'Notifications':
+                    navigation.navigate('Notifications');
+                    break;
+                  default:
+                    break;
                 }
               }}
               activeOpacity={0.7}
@@ -1087,40 +1103,72 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Spacing.lg,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.lg,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  headerIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.gradients.primary[0],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+    ...Shadows.sm,
+  },
+  headerIconText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: Colors.textInverse,
+  },
+  headerText: {
+    flex: 1,
   },
   greeting: {
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.textSecondary,
+    fontWeight: '500',
   },
   displayName: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '700',
     color: Colors.text,
   },
   bellContainer: {
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bellIconContainer: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.primarySubtle,
     justifyContent: 'center',
     alignItems: 'center',
     ...Shadows.sm,
   },
   bellBadge: {
     position: 'absolute',
-    top: 10,
-    right: 12,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: Colors.error,
+    borderWidth: 2,
+    borderColor: Colors.background,
   },
   quickActionCards: {
     flexDirection: 'row',

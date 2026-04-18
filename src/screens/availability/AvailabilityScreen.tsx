@@ -28,6 +28,7 @@ import { useAuthStore } from '../../stores/authStore';
 import BookingRequestModal from '../bookings/BookingRequestModal';
 import InquiryRequestModal from '../../components/InquiryRequestModal';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -63,14 +64,14 @@ const BLOCK_REASONS = [
   'Other',
 ];
 
-// ─── Color map for slot statuses - ONLY FOUR COLORS ──────────────────────────
+// ─── Color map for slot statuses - Matching CalendarWidget colors ────────────
 // Green=Available, Yellow=Ongoing, Blue=Completed, Red=Unavailable
 
 const STATUS_COLORS: Record<SlotStatus, { bg: string; text: string }> = {
-  available: { bg: '#D1FAE5', text: '#065F46' },      // Green
-  booked: { bg: '#FEF3C7', text: '#92400E' },         // Yellow (Ongoing)
-  past_work: { bg: '#BFDBFE', text: '#1E40AF' },      // Blue (Completed)
-  blocked: { bg: '#FECACA', text: '#991B1B' },        // Red (Unavailable)
+  available: { bg: '#DCFCE7', text: '#15803D' }, // Green - matching CalendarWidget
+  booked: { bg: '#FCD34D', text: '#78350F' }, // Yellow (Ongoing) - matching CalendarWidget
+  past_work: { bg: '#60A5FA', text: '#0F1F4D' }, // Blue (Completed) - matching CalendarWidget
+  blocked: { bg: '#FCA5A5', text: '#7F1D1D' }, // Red (Unavailable) - matching CalendarWidget
 };
 
 const STATUS_LABELS: Record<SlotStatus, string> = {
@@ -1060,7 +1061,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
 
   // Header

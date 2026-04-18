@@ -26,6 +26,7 @@ import {
 } from '../../api/endpoints/equipment';
 import type { VendorEquipment, VendorEquipmentAvailability } from '../../types/models';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 export default function AddEditEquipmentScreen({ route, navigation }: any) {
   const equipmentId = route.params?.equipmentId as string | undefined;
@@ -436,7 +437,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
   center: {
     flex: 1,

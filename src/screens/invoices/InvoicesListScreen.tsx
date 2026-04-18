@@ -8,7 +8,8 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { ProjectStatus } from '../../types/models';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -21,6 +22,21 @@ import { getProjectsWithStats, type ProjectWithStats } from '../../api/endpoints
 import { formatPaise } from '../../utils/currency';
 import { useAuthStore } from '../../stores/authStore';
 import type { Invoice, InvoiceStatus } from '../../types/models';
+
+function formatProjectDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
+}
+
+const PROJECT_STATUS_BADGE: Record<
+  ProjectStatus,
+  { label: string; bg: string; text: string; border: string }
+> = {
+  active: { label: 'active', bg: Colors.successLight, text: Colors.success, border: Colors.success },
+  completed: { label: 'completed', bg: Colors.infoLight, text: Colors.info, border: Colors.info },
+  draft: { label: 'draft', bg: Colors.backgroundAlt, text: Colors.textSecondary, border: Colors.border },
+  open: { label: 'open', bg: Colors.primaryLight, text: Colors.primary, border: Colors.primary },
+  cancelled: { label: 'cancelled', bg: Colors.backgroundAlt, text: Colors.textTertiary, border: Colors.border },
+};
 
 const TABS: { label: string; value: InvoiceStatus | 'all' }[] = [
   { label: 'All', value: 'all' },
@@ -39,6 +55,7 @@ const statusColors: Record<InvoiceStatus, { text: string; bg: string }> = {
 };
 
 export default function InvoicesListScreen({ navigation, route }: any) {
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [projects, setProjects] = useState<ProjectWithStats[]>([]);
@@ -215,37 +232,81 @@ export default function InvoicesListScreen({ navigation, route }: any) {
     );
   };
 
+  const projectListSubtitle =
+    user?.role === 'company'
+      ? 'Select a project to view invoices from crew and vendors.'
+      : user?.role === 'individual' || user?.role === 'vendor'
+        ? 'Select a project to view and manage invoices for that project.'
+        : 'Select a project to view invoices.';
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {!selectedProjectId && (
         <FlatList
+          style={styles.listFlex}
           data={projects}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={projects.length ? styles.list : styles.emptyContainer}
+          contentContainerStyle={
+            projects.length
+              ? [styles.list, { paddingBottom: Spacing.xxl + insets.bottom }]
+              : [styles.emptyContainer, { paddingBottom: Spacing.xxl + insets.bottom }]
+          }
+          ListHeaderComponent={
+            <View style={styles.pageHeader}>
+              <View style={styles.pageTitleRow}>
+                <View style={styles.pageTitleIcon}>
+                  <Ionicons name="document-text" size={20} color={Colors.primary} />
+                </View>
+                <View style={styles.pageTitleTextBlock}>
+                  <Text style={styles.pageTitle}>Invoices</Text>
+                  <Text style={styles.pageSubtitle}>{projectListSubtitle}</Text>
+                </View>
+              </View>
+            </View>
+          }
           renderItem={({ item }) => {
             const count = item.invoiceCount ?? 0;
+            const st = PROJECT_STATUS_BADGE[item.status] ?? PROJECT_STATUS_BADGE.draft;
             return (
               <TouchableOpacity
-                activeOpacity={count > 0 ? 0.7 : 1}
-                onPress={() => {
-                  if (count > 0) setSelectedProjectId(item.id);
-                }}
-                style={styles.card}
+                activeOpacity={0.7}
+                onPress={() => setSelectedProjectId(item.id)}
+                style={styles.projectPickCard}
               >
-                <View style={styles.cardContent}>
-                  <View style={styles.cardIcon}>
-                    <Ionicons name="document-text-outline" size={18} color={Colors.primary} />
+                <View style={styles.projectPickIcon}>
+                  <Ionicons name="document-text" size={20} color={Colors.primary} />
+                </View>
+                <View style={styles.projectPickMain}>
+                  <View style={styles.projectPickTop}>
+                    <Text style={styles.projectPickTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View style={[styles.projectStatusPill, { backgroundColor: st.bg, borderColor: st.border }]}>
+                      <Text style={[styles.projectStatusPillText, { color: st.text }]}>{item.status}</Text>
+                    </View>
                   </View>
-                  <View style={styles.cardMain}>
-                    <Text style={styles.invoiceNumber}>{item.title}</Text>
-                    <Text style={styles.projectText}>{count > 0 ? `${count} invoices` : 'No invoices yet'}</Text>
+                  <Text style={styles.projectPickDates}>
+                    {formatProjectDate(item.startDate)} — {formatProjectDate(item.endDate)}
+                  </Text>
+                  <View style={styles.projectPickFooter}>
+                    <View style={styles.invoiceCountPill}>
+                      <Ionicons name="document-text-outline" size={12} color={Colors.primary} />
+                      <Text style={styles.invoiceCountPillText}>
+                        {count} {count === 1 ? 'invoice' : 'invoices'}
+                      </Text>
+                    </View>
+                    {count === 0 && <Text style={styles.noInvoicesHint}>No invoices yet</Text>}
                   </View>
                 </View>
               </TouchableOpacity>
             );
           }}
           ListEmptyComponent={
-            <EmptyState icon="folder-outline" title="No projects yet" subtitle="Select a project to view invoices" />
+            <EmptyState
+              icon="folder-outline"
+              title="No projects yet"
+              subtitle="Create a project or accept a booking to start managing invoices."
+            />
           }
         />
       )}
@@ -271,6 +332,17 @@ export default function InvoicesListScreen({ navigation, route }: any) {
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      <View style={styles.scopeHeader}>
+        <Text style={styles.scopeProjectTitle} numberOfLines={2}>
+          {projects.find((p) => p.id === selectedProjectId)?.title ?? 'Project invoices'}
+        </Text>
+        <Text style={styles.scopeSubtitle}>
+          {user?.role === 'company'
+            ? 'Invoices received from crew and vendors'
+            : 'Invoices you have sent to clients'}
+        </Text>
       </View>
 
       {/* Date Filter Header (when navigated from calendar) */}
@@ -416,7 +488,7 @@ export default function InvoicesListScreen({ navigation, route }: any) {
           data={filteredInvoices}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: Spacing.xxl + insets.bottom }]}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -476,6 +548,139 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  listFlex: {
+    flex: 1,
+  },
+  pageHeader: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.lg,
+  },
+  pageTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  pageTitleIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.borderRadiusLg,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
+  },
+  pageTitleTextBlock: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pageTitle: {
+    ...Typography.h2,
+    color: Colors.text,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+    lineHeight: 22,
+  },
+  projectPickCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.borderRadiusLg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+    ...Shadows.sm,
+  },
+  projectPickIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
+  },
+  projectPickMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  projectPickTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
+  projectPickTitle: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    flex: 1,
+    minWidth: 0,
+  },
+  projectStatusPill: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Spacing.borderRadiusFull,
+    borderWidth: 1,
+  },
+  projectStatusPillText: {
+    ...Typography.smallBold,
+    textTransform: 'capitalize',
+  },
+  projectPickDates: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+    marginBottom: Spacing.sm,
+  },
+  projectPickFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  invoiceCountPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Spacing.borderRadius,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
+  },
+  invoiceCountPillText: {
+    ...Typography.small,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  noInvoicesHint: {
+    ...Typography.small,
+    color: Colors.textTertiary,
+  },
+  scopeHeader: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.md,
+    backgroundColor: Colors.background,
+  },
+  scopeProjectTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+    fontWeight: '700',
+  },
+  scopeSubtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
   },
   tabBar: {
     flexDirection: 'row',
@@ -606,7 +811,6 @@ const styles = StyleSheet.create({
   list: {
     padding: Spacing.screenPadding,
     paddingTop: Spacing.md,
-    paddingBottom: 80,
   },
   emptyContainer: {
     flexGrow: 1,

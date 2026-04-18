@@ -18,6 +18,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import { getMyEquipment, deleteEquipment } from '../../api/endpoints/equipment';
 import { formatPaise } from '../../utils/currency';
 import type { VendorEquipment } from '../../types/models';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 export default function EquipmentListScreen({ navigation }: any) {
   const [equipment, setEquipment] = useState<VendorEquipment[]>([]);
@@ -221,7 +222,7 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: Spacing.screenPadding,
-    paddingBottom: 80,
+    paddingBottom: TAB_BAR_HEIGHT + 80,
   },
   card: {
     marginBottom: Spacing.md,

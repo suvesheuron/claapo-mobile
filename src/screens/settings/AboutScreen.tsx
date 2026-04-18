@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Header from '../../components/ui/Header';
 import { Colors, Typography, Spacing } from '../../theme';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 export default function AboutScreen({ navigation }: any) {
   return (
@@ -46,7 +47,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
   logo: {
     fontSize: 28,

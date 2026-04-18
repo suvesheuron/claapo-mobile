@@ -26,6 +26,7 @@ import {
 import { formatPaise } from '../../utils/currency';
 import { useAuthStore } from '../../stores/authStore';
 import type { Invoice, InvoiceStatus } from '../../types/models';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 const statusColors: Record<InvoiceStatus, { text: string; bg: string }> = {
   draft: { text: Colors.textSecondary, bg: Colors.borderLight },
@@ -638,7 +639,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
   center: {
     flex: 1,

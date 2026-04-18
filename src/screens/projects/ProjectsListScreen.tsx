@@ -8,7 +8,7 @@ import {
   RefreshControl,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { Project, ProjectStatus } from '../../types/models';
@@ -18,6 +18,7 @@ import Card from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 type TabFilter = 'all' | 'draft' | 'open' | 'active' | 'completed';
 

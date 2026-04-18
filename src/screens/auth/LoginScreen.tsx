@@ -7,15 +7,18 @@ import {
   Platform,
   TouchableOpacity,
   StyleSheet,
+  ImageBackground,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useToast } from '../../contexts/ToastContext';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { useAuthStore } from '../../stores/authStore';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import type { AuthStackParamList } from '../../types/navigation';
 
 type NavProp = NativeStackNavigationProp<AuthStackParamList, 'Login'>;
@@ -76,8 +79,23 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {/* Decorative Background */}
+          <View style={styles.backgroundDecoration}>
+            <View style={[styles.circle, styles.circle1]} />
+            <View style={[styles.circle, styles.circle2]} />
+            <View style={[styles.circle, styles.circle3]} />
+          </View>
+
           {/* Brand */}
           <View style={styles.brandContainer}>
+            <LinearGradient
+              colors={Colors.gradients.primary}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.brandLogo}
+            >
+              <Ionicons name="film" size={32} color={Colors.textInverse} />
+            </LinearGradient>
             <Text style={styles.brandText}>Claapo</Text>
             <Text style={styles.brandSubtitle}>Film Production Marketplace</Text>
           </View>
@@ -123,38 +141,9 @@ export default function LoginScreen() {
               loading={loading}
               fullWidth
               size="lg"
+              style={styles.loginButton}
             />
           </View>
-
-          {/* Quick Login */}
-          {(
-            <View style={styles.devSection}>
-              <Text style={[styles.registerText, { marginBottom: 8, fontWeight: '600' }]}>Quick Login (Dev)</Text>
-              {[
-                { label: 'Freelancer', email: 'freelancer0001@claapo.test' },
-                { label: 'Company', email: 'company0001@claapo.test' },
-                { label: 'Vendor', email: 'vendor0001@claapo.test' },
-                { label: 'Admin', email: 'admin@claapo.test' },
-              ].map((acc) => (
-                <TouchableOpacity
-                  key={acc.label}
-                  style={styles.devButton}
-                  onPress={async () => {
-                    setLoading(true);
-                    try {
-                      await login(acc.email, 'Test@1234');
-                    } catch (err: any) {
-                      toast.show({ type: 'error', text1: 'Login Failed', text2: err?.payload?.message || err?.message || 'Failed' });
-                    } finally {
-                      setLoading(false);
-                    }
-                  }}
-                >
-                  <Text style={styles.devButtonText}>{acc.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
 
           {/* Register link */}
           <View style={styles.registerRow}>
@@ -184,16 +173,61 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screenPadding,
     paddingBottom: Spacing.xxxl,
   },
+  backgroundDecoration: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 300,
+    overflow: 'hidden',
+  },
+  circle: {
+    position: 'absolute',
+    borderRadius: 1000,
+    opacity: 0.08,
+  },
+  circle1: {
+    width: 200,
+    height: 200,
+    backgroundColor: Colors.primary,
+    top: -50,
+    right: -50,
+  },
+  circle2: {
+    width: 150,
+    height: 150,
+    backgroundColor: Colors.accent,
+    top: 50,
+    left: -30,
+  },
+  circle3: {
+    width: 100,
+    height: 100,
+    backgroundColor: Colors.success,
+    top: 150,
+    right: 50,
+  },
   brandContainer: {
     alignItems: 'center',
-    marginTop: 60,
-    marginBottom: 40,
+    marginTop: 80,
+    marginBottom: 50,
+  },
+  brandLogo: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
   brandText: {
     fontSize: 36,
-    fontWeight: '700',
+    fontWeight: '800',
     color: Colors.primary,
     letterSpacing: 1,
+    marginBottom: Spacing.xs,
   },
   brandSubtitle: {
     ...Typography.caption,
@@ -206,6 +240,7 @@ const styles = StyleSheet.create({
   heading: {
     ...Typography.h1,
     marginBottom: Spacing.xs,
+    color: Colors.text,
   },
   subheading: {
     ...Typography.body,
@@ -221,6 +256,11 @@ const styles = StyleSheet.create({
     ...Typography.captionBold,
     color: Colors.primary,
   },
+  loginButton: {
+    marginTop: Spacing.md,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
+  },
   registerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -230,26 +270,5 @@ const styles = StyleSheet.create({
   registerText: {
     ...Typography.body,
     color: Colors.textSecondary,
-  },
-  devSection: {
-    marginTop: 16,
-    padding: 16,
-    backgroundColor: '#F0F2F5',
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  devButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginVertical: 4,
-    width: '100%',
-    alignItems: 'center',
-  },
-  devButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 14,
   },
 });

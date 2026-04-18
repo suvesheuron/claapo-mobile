@@ -24,6 +24,7 @@ import DateDetailModal from '../../components/DateDetailModal';
 import EnhancedStatCard from '../../components/EnhancedStatCard';
 import { BookingRequest } from '../../types/models';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 // Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
 function normalizeDateOnly(input: string): string {
@@ -302,12 +303,19 @@ export default function IndividualDashboard() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Welcome,</Text>
-          <Text style={styles.displayName}>{displayName}</Text>
+        <View style={styles.headerContent}>
+          <View style={styles.headerIconCircle}>
+            <Text style={styles.headerIconText}>{displayName.charAt(0).toUpperCase()}</Text>
+          </View>
+          <View style={styles.headerText}>
+            <Text style={styles.greeting}>Welcome back,</Text>
+            <Text style={styles.displayName}>{displayName}</Text>
+          </View>
         </View>
         <TouchableOpacity style={styles.bellContainer} onPress={() => navigation.navigate('Notifications')}>
-          <Ionicons name="notifications-outline" size={24} color={Colors.text} />
+          <View style={styles.bellIconContainer}>
+            <Ionicons name="notifications-outline" size={22} color={Colors.primary} />
+          </View>
           <View style={styles.bellBadge} />
         </TouchableOpacity>
       </View>
@@ -315,11 +323,25 @@ export default function IndividualDashboard() {
       {/* Profile Score */}
       <View style={styles.scoreCard}>
         <View style={styles.scoreLeft}>
-          <Text style={styles.scoreTitle}>Profile Score</Text>
-          <Text style={styles.scoreSubtitle}>Complete your profile to get more bookings</Text>
+          <View style={styles.scoreTitleRow}>
+            <View style={styles.scoreIconBadge}>
+              <Ionicons name="star" size={14} color={Colors.accent} />
+            </View>
+            <Text style={styles.scoreTitle}>Profile Strength</Text>
+          </View>
+          <Text style={styles.scoreSubtitle}>
+            {profileScore >= 80 ? 'Your profile is looking great!' : 
+             profileScore >= 50 ? 'Add more details to stand out' : 
+             'Complete your profile to get bookings'}
+          </Text>
+          <View style={styles.scoreProgressContainer}>
+            <View style={styles.scoreProgressBg}>
+              <View style={[styles.scoreProgressFill, { width: `${profileScore}%` }]} />
+            </View>
+          </View>
         </View>
-        <View style={styles.scoreCircle}>
-          <Text style={styles.scoreValue}>{profileScore}%</Text>
+        <View style={[styles.scoreCircle, profileScore >= 80 && styles.scoreCircleSuccess]}>
+          <Text style={[styles.scoreValue, profileScore >= 80 && styles.scoreValueSuccess]}>{profileScore}%</Text>
         </View>
       </View>
 
@@ -468,40 +490,89 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.background,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.lg,
+  },
+  gradientBg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 180,
+    backgroundColor: Colors.gradients.primary[0],
+    opacity: 0.06,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.lg,
   },
-  greeting: {
-    fontSize: 14,
-    color: Colors.textSecondary,
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
   },
-  displayName: {
+  headerIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: Colors.gradients.primary[0],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
+  },
+  headerIconText: {
     fontSize: 20,
     fontWeight: '700',
+    color: Colors.textInverse,
+  },
+  headerText: {
+    flex: 1,
+  },
+  greeting: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+    letterSpacing: 0.3,
+  },
+  displayName: {
+    fontSize: 23,
+    fontWeight: '700',
     color: Colors.text,
+    letterSpacing: -0.3,
   },
   bellContainer: {
+    position: 'relative',
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bellIconContainer: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.primarySubtle,
     justifyContent: 'center',
     alignItems: 'center',
     ...Shadows.sm,
   },
   bellBadge: {
     position: 'absolute',
-    top: 10,
-    right: 12,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: Colors.error,
+    borderWidth: 2,
+    borderColor: Colors.background,
   },
   scoreCard: {
     flexDirection: 'row',
@@ -517,30 +588,65 @@ const styles = StyleSheet.create({
   scoreLeft: {
     flex: 1,
   },
+  scoreTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  scoreIconBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.accentLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.xs,
+  },
   scoreTitle: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '600',
     color: Colors.text,
   },
   scoreSubtitle: {
     fontSize: 13,
     color: Colors.textSecondary,
-    marginTop: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  scoreProgressContainer: {
+    width: '100%',
+  },
+  scoreProgressBg: {
+    height: 6,
+    backgroundColor: Colors.borderLight,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  scoreProgressFill: {
+    height: 6,
+    backgroundColor: Colors.gradients.primary[0],
+    borderRadius: 3,
   },
   scoreCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.primarySubtle,
     borderWidth: 3,
     borderColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  scoreCircleSuccess: {
+    backgroundColor: Colors.successSubtle,
+    borderColor: Colors.success,
+  },
   scoreValue: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '700',
     color: Colors.primary,
+  },
+  scoreValueSuccess: {
+    color: Colors.success,
   },
   statsRow: {
     flexDirection: 'row',
@@ -560,7 +666,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600',
     color: Colors.text,
   },
@@ -576,10 +682,10 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.surface,
+    color: Colors.textInverse,
   },
   seeAll: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: Colors.primary,
   },
@@ -607,6 +713,8 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.borderRadius,
     padding: Spacing.lg,
     marginBottom: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
     ...Shadows.sm,
   },
   bookingContent: {
@@ -644,7 +752,7 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.surface,
+    color: Colors.textInverse,
   },
   declineBtnText: {
     color: Colors.textSecondary,
@@ -667,17 +775,18 @@ const styles = StyleSheet.create({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
     borderRadius: Spacing.borderRadius,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.md,
     marginRight: Spacing.sm,
     gap: Spacing.xs,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
   actionLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.primary,
+    color: Colors.textInverse,
   },
 });

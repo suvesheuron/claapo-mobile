@@ -12,6 +12,7 @@ import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import { api } from '../../api/client';
 import { formatPaise } from '../../utils/currency';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 interface DashboardStatsApi {
   usersTotal: number;

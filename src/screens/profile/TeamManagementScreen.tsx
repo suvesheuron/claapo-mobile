@@ -19,6 +19,7 @@ import Badge from '../../components/ui/Badge';
 import EmptyState from '../../components/ui/EmptyState';
 import { Colors, Typography, Spacing } from '../../theme';
 import { useToast } from '../../contexts/ToastContext';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 import type { Project } from '../../types/models';
 import {
   assignSubUserProject,
@@ -919,7 +920,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 120,
+    paddingBottom: TAB_BAR_HEIGHT + 120,
   },
   header: {
     flexDirection: 'row',

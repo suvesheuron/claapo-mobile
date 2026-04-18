@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Card from '../../components/ui/Card';
 import Avatar from '../../components/ui/Avatar';
 import Input from '../../components/ui/Input';
@@ -635,7 +635,7 @@ export default function SearchScreen({ navigation }: any) {
     
     return (
       <Card style={styles.resultCard}>
-        {/* Availability status indicator */}
+        {/* Availability badge is absolute; reserve horizontal space so long names don't run under it */}
         <View style={[styles.availabilityIndicator, { backgroundColor: isAvailable ? Colors.success : Colors.textTertiary }]}>
           <Text style={styles.availabilityText}>
             {isAvailable ? 'Available' : 'Unavailable'}
@@ -644,7 +644,7 @@ export default function SearchScreen({ navigation }: any) {
 
         <View style={styles.resultRow}>
           <Avatar src={getAvatar(item)} name={getName(item)} size="md" />
-          <View style={styles.resultInfo}>
+          <View style={[styles.resultInfo, styles.resultInfoWithAvailability]}>
             <TouchableOpacity
               style={styles.resultNameContainer}
               onPress={() =>
@@ -656,7 +656,7 @@ export default function SearchScreen({ navigation }: any) {
               }
               activeOpacity={0.7}
             >
-              <Text style={styles.resultName} numberOfLines={1}>
+              <Text style={styles.resultName} numberOfLines={1} ellipsizeMode="tail">
                 {getName(item)}
               </Text>
             </TouchableOpacity>
@@ -724,7 +724,7 @@ export default function SearchScreen({ navigation }: any) {
               onPress={() => navigation.navigate('OtherUserProfile', { userId: item.id })}
               activeOpacity={0.7}
             >
-              <Text style={styles.resultName} numberOfLines={1}>
+              <Text style={styles.resultName} numberOfLines={1} ellipsizeMode="tail">
                 {getName(item)}
               </Text>
             </TouchableOpacity>
@@ -778,13 +778,13 @@ export default function SearchScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* Results */}
       <FlatList
         data={results}
         keyExtractor={(item) => item.id}
         renderItem={activeTab === 'crew' ? renderCrewItem : renderVendorItem}
-        contentContainerStyle={[styles.list, { paddingBottom: 90 + insets.bottom }]}
+        contentContainerStyle={[styles.list, { paddingBottom: Spacing.md + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         scrollEnabled={!showVendorTypePicker}
         keyboardShouldPersistTaps="handled"
@@ -847,9 +847,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginHorizontal: Spacing.screenPadding,
     marginTop: Spacing.md,
-    backgroundColor: Colors.borderLight,
+    backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadius,
-    padding: 3,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadows.sm,
   },
   segment: {
     flex: 1,
@@ -876,8 +879,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     borderRadius: Spacing.borderRadiusLg,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Colors.border,
     padding: Spacing.md,
+    ...Shadows.md,
   },
   filterHeaderRow: {
     flexDirection: 'row',
@@ -939,7 +943,7 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: Spacing.screenPadding,
-    paddingBottom: 90,
+    paddingBottom: Spacing.md,
   },
   resultCard: {
     marginBottom: Spacing.md,
@@ -951,6 +955,11 @@ const styles = StyleSheet.create({
   resultInfo: {
     flex: 1,
     marginLeft: Spacing.md,
+    minWidth: 0,
+  },
+  /** Reserve space for the absolute-positioned availability pill (top-right). */
+  resultInfoWithAvailability: {
+    paddingRight: 100,
   },
   resultName: {
     ...Typography.bodyBold,
@@ -959,6 +968,7 @@ const styles = StyleSheet.create({
   },
   resultNameContainer: {
     flex: 1,
+    minWidth: 0,
   },
   viewProfileButton: {
     flexDirection: 'row',
@@ -980,24 +990,28 @@ const styles = StyleSheet.create({
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.xs,
+    gap: 6,
     marginBottom: Spacing.xs,
   },
   chip: {
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
+    backgroundColor: Colors.chipBackground,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 4,
     borderRadius: Spacing.borderRadiusFull,
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
   },
   chipText: {
     ...Typography.small,
-    color: Colors.primary,
+    color: Colors.chipText,
     fontWeight: '600',
+    letterSpacing: 0.2,
   },
   moreChips: {
     ...Typography.small,
-    color: Colors.textTertiary,
+    color: Colors.textSecondary,
     alignSelf: 'center',
+    fontWeight: '600',
   },
   resultMeta: {
     flexDirection: 'row',

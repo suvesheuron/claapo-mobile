@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import TouchableScale from '../TouchableScale';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
@@ -26,10 +26,10 @@ interface ButtonProps {
 }
 
 const variantTextColors: Record<ButtonVariant, string> = {
-  primary: Colors.surface,
+  primary: Colors.textInverse,
   secondary: Colors.primary,
   outline: Colors.primary,
-  danger: Colors.surface,
+  danger: Colors.textInverse,
   ghost: Colors.primary,
 };
 
@@ -57,7 +57,7 @@ const Button: React.FC<ButtonProps> = ({
 
   const iconColor = variantTextColors[variant];
   const indicatorColor =
-    variant === 'primary' || variant === 'danger' ? Colors.surface : Colors.primary;
+    variant === 'primary' || variant === 'danger' ? Colors.textInverse : Colors.primary;
 
   return (
     <TouchableScale
@@ -74,7 +74,7 @@ const Button: React.FC<ButtonProps> = ({
           {icon && (
             <Ionicons
               name={icon}
-              size={size === 'sm' ? 16 : size === 'lg' ? 22 : 18}
+              size={size === 'sm' ? 14 : size === 'lg' ? 20 : 16}
               color={isDisabled ? Colors.textTertiary : iconColor}
               style={styles.icon}
             />
@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Spacing.borderRadius,
+    ...Shadows.sm,
   },
   fullWidth: {
     width: '100%',
@@ -115,7 +116,7 @@ const styles = StyleSheet.create({
     color: Colors.textTertiary,
   },
   icon: {
-    marginRight: Spacing.sm,
+    marginRight: Spacing.xs,
   },
 });
 
@@ -124,7 +125,7 @@ const variantContainerStyles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   secondary: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.primarySubtle,
   },
   outline: {
     backgroundColor: 'transparent',
@@ -136,12 +137,14 @@ const variantContainerStyles = StyleSheet.create({
   },
   ghost: {
     backgroundColor: 'transparent',
+    shadowColor: 'transparent',
+    elevation: 0,
   },
 });
 
 const variantTextStyles = StyleSheet.create({
   primary: {
-    color: Colors.surface,
+    color: Colors.textInverse,
   },
   secondary: {
     color: Colors.primary,
@@ -150,7 +153,7 @@ const variantTextStyles = StyleSheet.create({
     color: Colors.primary,
   },
   danger: {
-    color: Colors.surface,
+    color: Colors.textInverse,
   },
   ghost: {
     color: Colors.primary,
@@ -160,33 +163,36 @@ const variantTextStyles = StyleSheet.create({
 const sizeStyles = StyleSheet.create({
   sm: {
     paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    minHeight: 36,
+    paddingHorizontal: Spacing.md,
+    minHeight: 34,
   },
   md: {
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    minHeight: 44,
+    paddingHorizontal: Spacing.lg,
+    minHeight: 42,
   },
   lg: {
     paddingVertical: Spacing.lg,
-    paddingHorizontal: Spacing.xxl,
-    minHeight: 52,
+    paddingHorizontal: Spacing.xl,
+    minHeight: 48,
   },
 });
 
 const sizeTextStyles = StyleSheet.create({
   sm: {
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  md: {
     fontSize: 14,
     fontWeight: '600',
     lineHeight: 20,
   },
-  md: {
-    ...Typography.button,
-  },
   lg: {
-    ...Typography.button,
-    fontSize: 18,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
   },
 });
 

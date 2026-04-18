@@ -18,7 +18,7 @@ const queryClient = new QueryClient({
 
 export default function AppContent() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <ToastProvider>

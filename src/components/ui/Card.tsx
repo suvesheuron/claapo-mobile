@@ -9,12 +9,16 @@ interface CardProps {
   onPress?: () => void;
   /** Use glass (frosted) style; default true for modern look */
   glass?: boolean;
+  /** Elevated variant with stronger shadow */
+  elevated?: boolean;
 }
 
-const Card: React.FC<CardProps> = ({ children, style, onPress, glass = true }) => {
+const Card: React.FC<CardProps> = ({ children, style, onPress, glass = true, elevated = false }) => {
   const containerStyle = [
     styles.container,
     glass ? styles.glass : styles.solid,
+    elevated && styles.elevated,
+    elevated && styles.shadowElevated,
     style,
   ];
 
@@ -45,6 +49,13 @@ const styles = StyleSheet.create({
   solid: {
     backgroundColor: Colors.surface,
     ...Shadows.md,
+  },
+  elevated: {
+    borderRadius: Spacing.borderRadiusLg + 4,
+    padding: Spacing.lg,
+  },
+  shadowElevated: {
+    ...Shadows.lg,
   },
 });
 

@@ -23,6 +23,7 @@ import CalendarWidget from '../../components/CalendarWidget';
 import DateDetailModal from '../../components/DateDetailModal';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
 import { getConversations } from '../../api/endpoints/chat';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 // Normalize ISO date string (YYYY-MM-DD or datetime) to date-only YYYY-MM-DD
 function normalizeDateOnly(input: string): string {
@@ -488,6 +489,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Spacing.lg,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.lg,
   },
   header: {
     flexDirection: 'row',

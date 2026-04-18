@@ -13,8 +13,7 @@ import {
   Alert,
   BackHandler,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ExpoClipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,6 +22,7 @@ import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navig
 import { useToast } from '../../contexts/ToastContext';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Avatar from '../../components/ui/Avatar';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   getConversationWithUser,
   getConversationWithUserForProject,
@@ -729,7 +729,7 @@ const ChatScreen: React.FC = () => {
   // ── Main render ───────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {!userId ? (
         <View style={styles.invalidState}>
           <Ionicons name="chatbubble-ellipses-outline" size={28} color={Colors.textTertiary} />
@@ -749,10 +749,12 @@ const ChatScreen: React.FC = () => {
       <>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
+        // Use "padding" on both platforms — "height" caused a gap when keyboard was closed on Android.
+        // iOS: offset status bar; Android: works with softwareKeyboardLayoutMode "resize" in app.json.
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
       >
-        {/* Custom header */}
+        {/* Premium header with gradient */}
         <View style={styles.header}>
           <View style={styles.headerContent}>
             <TouchableOpacity
@@ -760,20 +762,21 @@ const ChatScreen: React.FC = () => {
               onPress={() => navigation.goBack()}
               activeOpacity={0.7}
             >
-              <Ionicons name="arrow-back" size={24} color={Colors.text} />
+              <Ionicons name="arrow-back" size={24} color={Colors.surface} />
             </TouchableOpacity>
 
-            <Avatar
-              src={avatarUrl ?? undefined}
-              name={displayName}
-              size="sm"
-            />
+            {/* User avatar with premium styling */}
+            <View style={styles.headerUserAvatar}>
+              <Text style={styles.headerUserAvatarText}>{displayName.charAt(0).toUpperCase()}</Text>
+            </View>
 
             <View style={styles.headerInfo}>
               <View style={styles.headerNameRow}>
-                <Text style={styles.headerName} numberOfLines={1}>
-                  {displayName}
-                </Text>
+                <View style={styles.headerNameBlock}>
+                  <Text style={styles.headerName} numberOfLines={1} ellipsizeMode="tail">
+                    {displayName}
+                  </Text>
+                </View>
                 {displayRole && (
                   <View style={[styles.headerRoleBadge, styles.headerRoleBadgeIndividual]}>
                     <Text style={styles.headerRoleBadgeText}>
@@ -783,6 +786,7 @@ const ChatScreen: React.FC = () => {
                 )}
               </View>
               <Text style={styles.headerStatus}>
+                {isOnline && <View style={[styles.headerStatusDot, styles.headerStatusDotActive]} />}
                 {headerMeta}
               </Text>
             </View>
@@ -793,7 +797,7 @@ const ChatScreen: React.FC = () => {
                 activeOpacity={0.7}
                 onPress={() => setSearchVisible((prev) => !prev)}
               >
-                <Ionicons name="search" size={20} color={Colors.text} />
+                <Ionicons name="search" size={18} color={Colors.surface} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.headerActionBtn}
@@ -809,7 +813,7 @@ const ChatScreen: React.FC = () => {
                 <Ionicons
                   name="ellipsis-vertical"
                   size={20}
-                  color={Colors.text}
+                  color={Colors.surface}
                 />
               </TouchableOpacity>
             </View>
@@ -852,6 +856,8 @@ const ChatScreen: React.FC = () => {
               keyExtractor={(item) => item.id}
               renderItem={renderItem}
               inverted
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
               onScroll={handleScroll}
@@ -859,11 +865,16 @@ const ChatScreen: React.FC = () => {
               onScrollToIndexFailed={() => {}}
               ListEmptyComponent={
                 <View style={styles.emptyChat}>
-                  <Ionicons
-                    name="chatbubble-ellipses-outline"
-                    size={48}
-                    color={Colors.textTertiary}
-                  />
+                  <View style={styles.emptyChatIconContainer}>
+                    <Ionicons
+                      name="chatbubble-ellipses-outline"
+                      size={56}
+                      color={Colors.primary}
+                    />
+                  </View>
+                  <Text style={styles.emptyChatTitle}>
+                    No messages yet
+                  </Text>
                   <Text style={styles.emptyChatText}>
                     Send a message to start the conversation
                   </Text>
@@ -910,12 +921,7 @@ const ChatScreen: React.FC = () => {
         )}
 
         {/* Input bar */}
-        <View
-          style={[
-            styles.inputBar,
-            { paddingBottom: Math.max(insets.bottom, Spacing.sm) },
-          ]}
-        >
+        <View style={styles.inputBar}>
           <TouchableOpacity
             style={styles.attachBtn}
             onPress={handleAttachment}
@@ -1018,87 +1024,179 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+    backgroundColor: Colors.background,
   },
 
-  // Header - Brand blue to match web frontend
+  // Header - Premium gradient style
   header: {
-    backgroundColor: Colors.primary,
-    ...Shadows.sm,
+    backgroundColor: Colors.gradients.primary[0],
+    ...Shadows.xl,
+    shadowColor: Colors.primary,
+    elevation: 8,
     zIndex: 10,
+  },
+  backgroundDecoration: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 300,
+    overflow: 'hidden',
+    zIndex: 0,
+  },
+  circle: {
+    position: 'absolute',
+    borderRadius: 1000,
+    opacity: 0.06,
+  },
+  circle1: {
+    width: 200,
+    height: 200,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    top: -50,
+    right: -50,
+  },
+  circle2: {
+    width: 150,
+    height: 150,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    top: 50,
+    left: -30,
+  },
+  circle3: {
+    width: 100,
+    height: 100,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    top: 150,
+    right: 50,
+  },
+  headerGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 58,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    minHeight: 60,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
   },
   backBtn: {
-    padding: Spacing.xs,
-    marginRight: 2,
+    padding: Spacing.sm,
+    marginRight: Spacing.xs,
+  },
+  headerUserAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.md,
+    borderWidth: 2.5,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    ...Shadows.sm,
+  },
+  headerUserAvatarText: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.textInverse,
   },
   headerInfo: {
     flex: 1,
-    marginLeft: Spacing.xs,
-    marginRight: Spacing.xs,
+    marginRight: Spacing.sm,
+    minWidth: 0,
   },
   headerNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
+    gap: Spacing.sm,
+  },
+  headerNameBlock: {
+    flex: 1,
+    minWidth: 0,
   },
   headerName: {
-    ...Typography.bodyBold,
-    color: Colors.surface,  // White text on blue background
-    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textInverse,
+    letterSpacing: -0.2,
   },
   headerRoleBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    flexShrink: 0,
   },
   headerRoleBadgeIndividual: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
   },
   headerRoleBadgeText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '700',
-    color: Colors.surface,
+    color: Colors.textInverse,
+    letterSpacing: 0.3,
   },
   headerStatus: {
-    ...Typography.small,
-    color: 'rgba(255, 255, 255, 0.8)',  // Semi-transparent white
-    marginTop: 2,
-    lineHeight: 14,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.88)',
+    marginTop: 4,
+    fontWeight: '500',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    marginRight: 5,
+  },
+  headerStatusDotActive: {
+    backgroundColor: Colors.success,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
   },
   headerActionBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    marginLeft: Spacing.xs,
+    ...Shadows.sm,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
     marginHorizontal: Spacing.md,
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.sm,
     borderRadius: Spacing.borderRadius,
-    paddingHorizontal: Spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.md,
+    borderWidth: 1,
     borderColor: Colors.border,
+    height: 42,
+    ...Shadows.sm,
   },
   searchInput: {
     flex: 1,
-    ...Typography.caption,
+    fontSize: 14,
     color: Colors.text,
     paddingVertical: Spacing.sm,
-    marginLeft: Spacing.xs,
+    marginLeft: Spacing.sm,
+    letterSpacing: 0.1,
   },
 
   // Pinned banner
@@ -1107,9 +1205,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.primaryLight,
     paddingHorizontal: Spacing.screenPadding,
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.primarySubtle,
   },
   pinnedBannerText: {
     ...Typography.caption,
@@ -1128,29 +1226,44 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Colors.background,
   },
 
   // Messages area
   messagesArea: {
     flex: 1,
     position: 'relative',
+    backgroundColor: Colors.background,
+  },
+  messagesBgPattern: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.03,
   },
   messagesList: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.sm,
+    // Inverted list: end padding clears the header area when scrolled.
+    paddingBottom: Spacing.xxl,
   },
 
   // Date separator
   dateSeparator: {
     alignItems: 'center',
-    marginVertical: Spacing.md,
+    marginVertical: Spacing.lg,
   },
   datePill: {
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: Colors.surface,
     borderRadius: Spacing.borderRadiusFull,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    ...Shadows.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadows.md,
+    shadowColor: 'rgba(59, 91, 219, 0.06)',
   },
   dateText: {
     ...Typography.small,
@@ -1160,8 +1273,8 @@ const styles = StyleSheet.create({
 
   // Message bubble
   messageBubbleWrapper: {
-    marginVertical: 2,
-    maxWidth: '80%',
+    marginVertical: 4,
+    maxWidth: '78%',
   },
   messageBubbleRight: {
     alignSelf: 'flex-end',
@@ -1170,20 +1283,29 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   messageBubble: {
-    borderRadius: Spacing.borderRadius,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
-    minWidth: 80,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 11,
+    paddingBottom: 8,
+    minWidth: 85,
+    maxWidth: '100%',
   },
   bubbleOutgoing: {
-    backgroundColor: Colors.chatOutgoing,
-    borderBottomRightRadius: 4,
+    backgroundColor: Colors.gradients.primary[0],
+    borderBottomRightRadius: 8,
+    borderTopRightRadius: 22,
+    borderTopLeftRadius: 22,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
   bubbleIncoming: {
-    backgroundColor: Colors.chatIncoming,
-    borderBottomLeftRadius: 4,
-    ...Shadows.sm,
+    backgroundColor: Colors.surface,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 22,
+    borderTopLeftRadius: 22,
+    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
 
   // Forwarded
@@ -1253,13 +1375,17 @@ const styles = StyleSheet.create({
 
   // Message text
   messageText: {
-    ...Typography.body,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '400',
   },
   messageTextOutgoing: {
-    color: Colors.text,
+    color: Colors.textInverse,
+    letterSpacing: 0.2,
   },
   messageTextIncoming: {
     color: Colors.text,
+    letterSpacing: 0.15,
   },
 
   // Message footer
@@ -1282,26 +1408,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xxxl * 2,
+    paddingHorizontal: Spacing.xl,
+  },
+  emptyChatIconContainer: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.lg,
+    ...Shadows.md,
+  },
+  emptyChatTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+    letterSpacing: -0.2,
   },
   emptyChatText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-    marginTop: Spacing.md,
+    fontSize: 14,
+    color: Colors.textSecondary,
     textAlign: 'center',
+    lineHeight: 20,
   },
 
   // Scroll FAB
   scrollFab: {
     position: 'absolute',
     right: Spacing.screenPadding,
-    bottom: Spacing.sm,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
+    bottom: Spacing.md,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.md,
+    ...Shadows.lg,
+    shadowColor: Colors.primary,
   },
 
   // Reply bar
@@ -1337,44 +1482,60 @@ const styles = StyleSheet.create({
     padding: Spacing.xs,
   },
 
-  // Input bar
+  // Input bar - Premium styling
   inputBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     backgroundColor: Colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     borderTopColor: Colors.border,
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
+    paddingBottom: Spacing.sm,
+    ...Shadows.xl,
+    shadowColor: 'rgba(59, 91, 219, 0.08)',
   },
   attachBtn: {
-    padding: Spacing.xs,
-    marginBottom: 6,
-  },
-  inputContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    borderRadius: 22,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Platform.OS === 'ios' ? Spacing.sm : 0,
-    marginHorizontal: Spacing.sm,
-    maxHeight: 120,
-    justifyContent: 'center',
-  },
-  textInput: {
-    ...Typography.body,
-    color: Colors.text,
-    maxHeight: 100,
-    paddingVertical: Platform.OS === 'android' ? Spacing.sm : 0,
-  },
-  sendBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
+    ...Shadows.md,
+  },
+  inputContainer: {
+    flex: 1,
+    backgroundColor: Colors.backgroundAlt,
+    borderRadius: 24,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Platform.OS === 'ios' ? Spacing.md : Spacing.sm,
+    marginHorizontal: Spacing.sm,
+    maxHeight: 120,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadows.sm,
+  },
+  textInput: {
+    fontSize: 15,
+    color: Colors.text,
+    maxHeight: 100,
+    paddingVertical: Platform.OS === 'android' ? Spacing.sm : 0,
+    letterSpacing: 0.15,
+  },
+  sendBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.gradients.primary[0],
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+    ...Shadows.xl,
+    shadowColor: Colors.primary,
+    elevation: 6,
   },
   micBtn: {
     width: 40,
@@ -1382,7 +1543,9 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 2,
+    backgroundColor: Colors.border,
+    ...Shadows.sm,
   },
 });
 

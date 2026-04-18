@@ -18,6 +18,8 @@ import { updateCompanyProfile, updateIndividualProfile, updateVendorProfile } fr
 import { useAuthStore } from '../../stores/authStore';
 import Button from '../../components/ui/Button';
 import Header from '../../components/ui/Header';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import type { AuthStackParamList } from '../../types/navigation';
 
 type NavProp = NativeStackNavigationProp<AuthStackParamList, 'OtpVerify'>;
@@ -182,6 +184,24 @@ export default function OtpVerifyScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <View style={styles.content}>
+          {/* Decorative Background */}
+          <View style={styles.backgroundDecoration}>
+            <View style={[styles.circle, styles.circle1]} />
+            <View style={[styles.circle, styles.circle2]} />
+          </View>
+
+          {/* Icon */}
+          <View style={styles.iconContainer}>
+            <LinearGradient
+              colors={Colors.gradients.primary}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.iconGradient}
+            >
+              <Ionicons name="shield-checkmark" size={32} color={Colors.textInverse} />
+            </LinearGradient>
+          </View>
+
           <Text style={styles.heading}>Verify Your Phone</Text>
           <Text style={styles.subheading}>
             Enter the 6-digit code sent to{'\n'}
@@ -234,6 +254,7 @@ export default function OtpVerifyScreen() {
             disabled={otp.join('').length !== OTP_LENGTH}
             fullWidth
             size="lg"
+            style={styles.verifyButton}
           />
         </View>
       </KeyboardAvoidingView>
@@ -254,10 +275,51 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: 40,
   },
+  backgroundDecoration: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 250,
+    overflow: 'hidden',
+  },
+  circle: {
+    position: 'absolute',
+    borderRadius: 1000,
+    opacity: 0.06,
+  },
+  circle1: {
+    width: 180,
+    height: 180,
+    backgroundColor: Colors.primary,
+    top: -40,
+    right: -40,
+  },
+  circle2: {
+    width: 120,
+    height: 120,
+    backgroundColor: Colors.accent,
+    top: 60,
+    left: -20,
+  },
+  iconContainer: {
+    alignItems: 'center',
+    marginBottom: Spacing.xl,
+  },
+  iconGradient: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.md,
+    shadowColor: Colors.primary,
+  },
   heading: {
     ...Typography.h1,
     textAlign: 'center',
     marginBottom: Spacing.sm,
+    color: Colors.text,
   },
   subheading: {
     ...Typography.body,
@@ -304,5 +366,10 @@ const styles = StyleSheet.create({
   resendLink: {
     ...Typography.bodyBold,
     color: Colors.primary,
+  },
+  verifyButton: {
+    marginTop: Spacing.xl,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
 });

@@ -10,12 +10,13 @@ import {
   RefreshControl,
   Platform,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useToast } from '../../contexts/ToastContext';
 import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import Avatar from '../../components/ui/Avatar';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   getConversations,
   type ConversationListItem,
@@ -29,7 +30,6 @@ type FilterTab = 'all' | 'unread';
 
 const ConversationsListScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const currentUser = useAuthStore((s) => s.user);
   const isCompanyUser = currentUser?.role === 'company';
@@ -260,11 +260,18 @@ const ConversationsListScreen: React.FC = () => {
     if (loading) return null;
     return (
       <View style={styles.emptyContainer}>
-        <Ionicons
-          name="chatbubbles-outline"
-          size={64}
-          color={Colors.textTertiary}
-        />
+        <LinearGradient
+          colors={['rgba(59, 91, 219, 0.1)', 'rgba(99, 102, 241, 0.1)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.emptyIconContainer}
+        >
+          <Ionicons
+            name="chatbubbles-outline"
+            size={48}
+            color={Colors.primary}
+          />
+        </LinearGradient>
         <Text style={styles.emptyTitle}>
           {activeTab === 'unread' ? 'No unread messages' : 'No conversations yet'}
         </Text>
@@ -280,7 +287,14 @@ const ConversationsListScreen: React.FC = () => {
   // ── Main render ───────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      {/* Decorative Background */}
+      <View style={styles.backgroundDecoration}>
+        <View style={[styles.circle, styles.circle1]} />
+        <View style={[styles.circle, styles.circle2]} />
+        <View style={[styles.circle, styles.circle3]} />
+      </View>
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerContent}>
@@ -294,9 +308,19 @@ const ConversationsListScreen: React.FC = () => {
                 <Ionicons name="arrow-back" size={20} color={Colors.text} />
               </TouchableOpacity>
             ) : null}
-            <Text style={styles.headerTitle}>
-              {isCompanyUser && selectedProjectId ? 'Project Chats' : 'Chats'}
-            </Text>
+            <View style={styles.headerTitleContainer}>
+              <LinearGradient
+                colors={Colors.gradients.primary}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.headerIcon}
+              >
+                <Ionicons name="chatbubbles" size={18} color={Colors.textInverse} />
+              </LinearGradient>
+              <Text style={styles.headerTitle}>
+                {isCompanyUser && selectedProjectId ? 'Project Chats' : 'Chats'}
+              </Text>
+            </View>
           </View>
           <TouchableOpacity
             style={styles.headerIconBtn}
@@ -304,9 +328,9 @@ const ConversationsListScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <Ionicons
-              name={searchVisible ? 'close' : 'search'}
-              size={22}
-              color={Colors.text}
+              name={searchVisible ? 'close-circle' : 'search'}
+              size={20}
+              color={Colors.primary}
             />
           </TouchableOpacity>
         </View>
@@ -391,9 +415,12 @@ const ConversationsListScreen: React.FC = () => {
       {/* Project picker view */}
       {isCompanyUser && !selectedProjectId ? (
         <FlatList
+          style={styles.listFlex}
           data={projects}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={projects.length ? styles.listContent : styles.listEmptyContent}
+          contentContainerStyle={
+            projects.length ? styles.listContent : [styles.listEmptyContent, styles.listContent]
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -432,14 +459,15 @@ const ConversationsListScreen: React.FC = () => {
         </View>
       ) : (
         <FlatList
+          style={styles.listFlex}
           data={filteredConversations}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           ListEmptyComponent={renderEmpty}
           contentContainerStyle={
             filteredConversations.length === 0
-              ? styles.listEmptyContent
-              : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
+              ? [styles.listEmptyContent, styles.listContent]
+              : styles.listContent
           }
           refreshControl={
             <RefreshControl
@@ -492,44 +520,108 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  backgroundDecoration: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 300,
+    overflow: 'hidden',
+    zIndex: 0,
+  },
+  circle: {
+    position: 'absolute',
+    borderRadius: 1000,
+    opacity: 0.06,
+  },
+  circle1: {
+    width: 200,
+    height: 200,
+    backgroundColor: Colors.primary,
+    top: -50,
+    right: -50,
+  },
+  circle2: {
+    width: 150,
+    height: 150,
+    backgroundColor: Colors.accent,
+    top: 50,
+    left: -30,
+  },
+  circle3: {
+    width: 100,
+    height: 100,
+    backgroundColor: Colors.success,
+    top: 150,
+    right: 50,
+  },
   header: {
     backgroundColor: Colors.surface,
-    ...Shadows.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    ...Shadows.md,
+    shadowColor: 'rgba(59, 91, 219, 0.04)',
+    zIndex: 1,
   },
   headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 56,
+    minHeight: 60,
     paddingHorizontal: Spacing.screenPadding,
+    paddingVertical: Spacing.sm,
+  },
+  headerTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  headerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.sm,
   },
   headerTitle: {
-    ...Typography.h2,
+    fontSize: 20,
+    fontWeight: '700',
     color: Colors.text,
+    letterSpacing: -0.3,
   },
   headerIconBtn: {
-    padding: Spacing.sm,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primaryLight,
   },
 
   // Search
   searchBarContainer: {
     paddingHorizontal: Spacing.screenPadding,
-    paddingBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.surface,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.backgroundAlt,
     borderRadius: Spacing.borderRadius,
     paddingHorizontal: Spacing.md,
-    height: 40,
+    height: 44,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   searchInput: {
     flex: 1,
-    ...Typography.body,
+    fontSize: 15,
     color: Colors.text,
     marginLeft: Spacing.sm,
     paddingVertical: 0,
+    letterSpacing: 0.1,
   },
 
   // Tabs
@@ -599,23 +691,34 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  // List
+  // List — flex:1 on FlatList fills space above tab bar; avoid extra bottom inset (tab already clears it).
+  listFlex: {
+    flex: 1,
+  },
   listContent: {
-    paddingBottom: 90,
+    paddingBottom: Spacing.md,
   },
   listEmptyContent: {
     flexGrow: 1,
+    justifyContent: 'center',
   },
 
-  // Conversation item
+  // Conversation item - Premium styling
   conversationItem: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Spacing.screenPadding,
     paddingVertical: Spacing.md,
     backgroundColor: Colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    marginHorizontal: Spacing.md,
+    marginVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusLg,
+    ...Shadows.sm,
+  },
+  conversationItemUnread: {
+    backgroundColor: Colors.primaryLight + '30',
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
   },
   conversationContent: {
     flex: 1,
@@ -626,6 +729,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  avatarContainer: {
+    position: 'relative',
+  },
+  avatarRing: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: Colors.gradients.primary[0],
+    top: -2,
+    left: -2,
+    opacity: 0,
+  },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -633,49 +750,58 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   displayName: {
-    ...Typography.body,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '600',
     color: Colors.text,
     flex: 1,
     marginRight: Spacing.sm,
+    letterSpacing: -0.1,
   },
   displayNameUnread: {
     fontWeight: '700',
+    color: Colors.text,
   },
   timestamp: {
-    ...Typography.small,
-    color: Colors.textTertiary,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
   timestampUnread: {
     color: Colors.primary,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   projectName: {
-    ...Typography.small,
-    color: Colors.textTertiary,
-    marginTop: 2,
+    fontSize: 11,
+    color: Colors.primary,
+    marginTop: 3,
     marginBottom: 2,
-    fontWeight: '500',
+    fontWeight: '700',
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
   },
   companyName: {
     ...Typography.small,
-    color: Colors.textTertiary,
+    color: Colors.textSecondary,
     marginTop: 2,
     marginBottom: 2,
     fontWeight: '500',
   },
   roleBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 8,
     marginLeft: Spacing.xs,
   },
   roleBadgeIndividual: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.primarySubtle,
   },
   roleBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '600',
     color: Colors.primary,
   },
   messagePreview: {
@@ -684,13 +810,14 @@ const styles = StyleSheet.create({
     flex: 1,
     marginTop: 2,
     marginRight: Spacing.sm,
+    lineHeight: 18,
   },
   messagePreviewUnread: {
     color: Colors.text,
     fontWeight: '500',
   },
   unreadBadge: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gradients.primary[0],
     borderRadius: 12,
     minWidth: 22,
     height: 22,
@@ -698,9 +825,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 6,
     marginTop: 2,
+    ...Shadows.sm,
   },
   unreadBadgeText: {
-    color: Colors.surface,
+    color: Colors.textInverse,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -711,6 +839,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xxxl,
+  },
+  emptyIconContainer: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Spacing.lg,
+    ...Shadows.md,
   },
   emptyTitle: {
     ...Typography.h3,

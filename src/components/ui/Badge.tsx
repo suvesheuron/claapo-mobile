@@ -11,13 +11,13 @@ interface BadgeProps {
   size?: BadgeSize;
 }
 
-const variantColors: Record<BadgeVariant, { bg: string; text: string }> = {
-  primary: { bg: Colors.primaryLight, text: Colors.primary },
-  success: { bg: Colors.successLight, text: Colors.success },
-  warning: { bg: Colors.warningLight, text: Colors.warning },
-  error: { bg: Colors.errorLight, text: Colors.error },
-  neutral: { bg: Colors.borderLight, text: Colors.textSecondary },
-  info: { bg: Colors.infoLight, text: Colors.info },
+const variantColors: Record<BadgeVariant, { bg: string; text: string; border: string }> = {
+  primary: { bg: Colors.primaryLight, text: Colors.primary, border: Colors.primarySubtle },
+  success: { bg: Colors.successLight, text: Colors.success, border: Colors.success },
+  warning: { bg: Colors.warningLight, text: Colors.warning, border: Colors.warning },
+  error: { bg: Colors.errorLight, text: Colors.error, border: Colors.error },
+  neutral: { bg: Colors.borderLight, text: Colors.textSecondary, border: Colors.border },
+  info: { bg: Colors.infoLight, text: Colors.info, border: Colors.info },
 };
 
 const Badge: React.FC<BadgeProps> = ({
@@ -32,7 +32,7 @@ const Badge: React.FC<BadgeProps> = ({
       style={[
         styles.container,
         size === 'sm' ? styles.sm : styles.md,
-        { backgroundColor: colors.bg },
+        { backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 0.5 },
       ]}
     >
       <Text

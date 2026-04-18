@@ -12,8 +12,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useToast } from '../../contexts/ToastContext';
-import { Colors, Typography, Spacing } from '../../theme';
+import { Colors, Typography, Spacing, Shadows } from '../../theme';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { registerCompany } from '../../api/endpoints/auth';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -108,10 +109,27 @@ export default function CompanyRegistrationScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.heading}>Create Company Account</Text>
-          <Text style={styles.subheading}>
-            Register your production house on Claapo
-          </Text>
+          {/* Decorative Background */}
+          <View style={styles.backgroundDecoration}>
+            <View style={[styles.circle, styles.circle1]} />
+            <View style={[styles.circle, styles.circle2]} />
+          </View>
+
+          {/* Header Section */}
+          <View style={styles.headerSection}>
+            <LinearGradient
+              colors={Colors.gradients.primary}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.iconContainer}
+            >
+              <Ionicons name="business" size={28} color={Colors.textInverse} />
+            </LinearGradient>
+            <Text style={styles.heading}>Create Company Account</Text>
+            <Text style={styles.subheading}>
+              Register your production house on Claapo
+            </Text>
+          </View>
 
           <Input
             label="Email"
@@ -231,6 +249,7 @@ export default function CompanyRegistrationScreen() {
             loading={loading}
             fullWidth
             size="lg"
+            style={styles.submitButton}
           />
 
           <View style={styles.loginRow}>
@@ -255,17 +274,59 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: Spacing.screenPadding,
-    paddingTop: Spacing.xxl,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.xxxl,
+  },
+  backgroundDecoration: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 250,
+    overflow: 'hidden',
+  },
+  circle: {
+    position: 'absolute',
+    borderRadius: 1000,
+    opacity: 0.06,
+  },
+  circle1: {
+    width: 180,
+    height: 180,
+    backgroundColor: Colors.primary,
+    top: -40,
+    right: -40,
+  },
+  circle2: {
+    width: 120,
+    height: 120,
+    backgroundColor: Colors.accent,
+    top: 60,
+    left: -20,
+  },
+  headerSection: {
+    alignItems: 'center',
+    marginBottom: Spacing.xxl,
+  },
+  iconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
   heading: {
     ...Typography.h2,
     marginBottom: Spacing.xs,
+    color: Colors.text,
   },
   subheading: {
     ...Typography.body,
     color: Colors.textSecondary,
-    marginBottom: Spacing.xxl,
+    textAlign: 'center',
   },
   phoneLabel: {
     ...Typography.captionBold,
@@ -369,5 +430,10 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.error,
     marginTop: Spacing.sm,
+  },
+  submitButton: {
+    marginTop: Spacing.xxl,
+    ...Shadows.md,
+    shadowColor: Colors.primary,
   },
 });

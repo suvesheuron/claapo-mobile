@@ -22,6 +22,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import Avatar from '../../components/ui/Avatar';
 import EmptyState from '../../components/ui/EmptyState';
 import { useAuthStore } from '../../stores/authStore';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 type TabFilter = 'all' | 'pending' | 'accepted' | 'completed';
 
@@ -281,7 +282,7 @@ const BookingsListScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={
           filteredBookings.length === 0
             ? styles.emptyContainer
-            : [styles.listContent, { paddingBottom: 90 + insets.bottom }]
+            : [styles.listContent, { paddingBottom: TAB_BAR_HEIGHT + 30 + insets.bottom }]
         }
         refreshControl={
           <RefreshControl
@@ -326,13 +327,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: Spacing.screenPadding,
     marginBottom: Spacing.md,
+    gap: Spacing.sm,
   },
   tab: {
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     borderRadius: Spacing.borderRadiusFull,
     backgroundColor: Colors.surface,
-    marginRight: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
     ...Shadows.sm,
   },
   tabActive: {
@@ -346,8 +349,7 @@ const styles = StyleSheet.create({
     color: Colors.surface,
   },
   listContent: {
-    paddingHorizontal: Spacing.screenPadding,
-    paddingBottom: 90,
+    paddingBottom: 30,
   },
   emptyContainer: {
     flexGrow: 1,

@@ -18,6 +18,7 @@ import Card from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Avatar from '../../components/ui/Avatar';
 import EmptyState from '../../components/ui/EmptyState';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 function getRequesterName(booking: BookingRequest): string {
   const user = booking.requester;
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: Spacing.screenPadding,
-    paddingBottom: Spacing.xxxl,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.xxxl,
   },
   emptyContainer: {
     flexGrow: 1,

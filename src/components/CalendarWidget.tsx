@@ -486,14 +486,13 @@ export default function CalendarWidget({ onPressViewSchedule, onDatePress, notif
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.surface,
-    borderRadius: 24, // Match web UI rounded-3xl
-    padding: Spacing.lg, // Match web UI p-6
-    ...Shadows.sm,
-    // Ensure container doesn't overflow
+    borderRadius: 24,
+    padding: Spacing.lg,
+    ...Shadows.md,
     width: SCREEN_WIDTH - Spacing.screenPadding * 2,
     alignSelf: 'center',
     borderWidth: 1,
-    borderColor: '#F3F4F6', // Match web UI border-neutral-100
+    borderColor: Colors.borderLight,
   },
   header: {
     flexDirection: 'row',

@@ -29,6 +29,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { getOutgoingBookings, lockBooking, lockAllProjectBookings, cancelBooking } from '../../api/endpoints/bookings';
 import type { BookingRequest } from '../../types/models';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-IN', {
@@ -1004,7 +1005,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.screenPadding,
-    paddingBottom: Spacing.xxxl,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.xxxl,
   },
   section: {
     marginBottom: Spacing.lg,

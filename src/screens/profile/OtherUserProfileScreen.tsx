@@ -26,6 +26,7 @@ import type { User, Review } from '../../types/models';
 import type { Project } from '../../types/models';
 import BookingRequestModal from '../bookings/BookingRequestModal';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 import ProjectChatStartModal from '../../components/chat/ProjectChatStartModal';
 
 // Format paise to rupees
@@ -584,7 +585,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
   center: {
     flex: 1,

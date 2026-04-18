@@ -32,6 +32,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuthStore } from '../../stores/authStore';
 import { useFocusEffect } from '@react-navigation/native';
 import { getMyProfile } from '../../api/endpoints/profile';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 interface LineItem {
   key: string;
@@ -674,7 +675,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
+    paddingBottom: TAB_BAR_HEIGHT + 40,
   },
   section: {
     marginBottom: Spacing.lg,

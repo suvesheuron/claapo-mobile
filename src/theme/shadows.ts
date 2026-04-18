@@ -1,53 +1,61 @@
 /**
- * Enhanced shadows aligned with modern design systems
- * More depth and visual hierarchy
+ * Enhanced shadows for visual hierarchy and depth.
+ * Premium feel with subtle color tinting.
  */
 export const Shadows = {
-  // Subtle elevation for cards
+  // Subtle - for cards on same elevation
   sm: {
-    shadowColor: '#000',
+    shadowColor: 'rgba(0, 0, 0, 0.04)',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 1,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  // Default - for interactive elements and cards
+  md: {
+    shadowColor: 'rgba(0, 0, 0, 0.07)',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  // Elevated - for floating elements, modals
+  lg: {
+    shadowColor: 'rgba(0, 0, 0, 0.1)',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  // Floating - for FABs, dropdowns
+  xl: {
+    shadowColor: 'rgba(59, 91, 219, 0.15)',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 1,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  // Prominent - for emphasized elements
+  xxl: {
+    shadowColor: 'rgba(59, 91, 219, 0.2)',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 1,
+    shadowRadius: 32,
+    elevation: 14,
+  },
+  // Glass effect - subtle brand tint
+  glass: {
+    shadowColor: 'rgba(59, 91, 219, 0.06)',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
+    shadowOpacity: 1,
+    shadowRadius: 8,
     elevation: 2,
   },
-  // Default card shadow
-  md: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  // Elevated cards and modals
-  lg: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    elevation: 8,
-  },
-  // Floating action buttons, FABs
-  xl: {
-    shadowColor: '#3B5BDB',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  // Glass-style with brand tint
-  glass: {
-    shadowColor: 'rgba(59, 91, 219, 0.1)',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  // Inner shadow effect (for pressed state)
+  // Inner - for pressed states
   inner: {
-    shadowColor: '#000',
+    shadowColor: 'rgba(0, 0, 0, 0.06)',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 1,
     shadowRadius: 4,
     elevation: 1,
   },

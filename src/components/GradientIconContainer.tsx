@@ -1,12 +1,12 @@
 /**
- * GradientIconContainer - Premium gradient background for icons
- * Used in stat cards, feature cards, and action buttons
+ * GradientIconContainer - Premium gradient background for icons.
+ * Used in stat cards, feature cards, and action buttons.
  */
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Colors } from '../theme';
+import { Colors, Shadows } from '../theme';
 
-type GradientType = 'primary' | 'success' | 'warning' | 'error' | 'brand' | 'sunset' | 'ocean';
+type GradientType = 'primary' | 'success' | 'warning' | 'error' | 'brand' | 'sunset' | 'ocean' | 'premium';
 
 interface GradientIconContainerProps {
   children: React.ReactNode;
@@ -16,19 +16,20 @@ interface GradientIconContainerProps {
 }
 
 const SIZE_CONFIG = {
-  sm: { size: 36, iconSize: 18 },
-  md: { size: 48, iconSize: 24 },
-  lg: { size: 56, iconSize: 28 },
+  sm: { size: 28, iconSize: 14 },
+  md: { size: 36, iconSize: 18 },
+  lg: { size: 44, iconSize: 22 },
 };
 
-const GRADIENT_COLORS: Record<GradientType, string[]> = {
-  primary: Colors.gradients.primary,
-  success: Colors.gradients.success,
-  warning: Colors.gradients.warning,
-  error: Colors.gradients.error,
-  brand: Colors.gradients.brand,
-  sunset: Colors.gradients.sunset,
-  ocean: Colors.gradients.ocean,
+const GRADIENT_STYLES: Record<GradientType, any> = {
+  primary: { backgroundColor: Colors.gradients.primary[0], ...Shadows.md, shadowColor: Colors.primary },
+  success: { backgroundColor: Colors.gradients.success[0], ...Shadows.md, shadowColor: Colors.success },
+  warning: { backgroundColor: Colors.gradients.warning[0], ...Shadows.md, shadowColor: Colors.warning },
+  error: { backgroundColor: Colors.gradients.error[0], ...Shadows.md, shadowColor: Colors.error },
+  brand: { backgroundColor: Colors.gradients.brand[0], ...Shadows.md, shadowColor: Colors.gradients.brand[0] },
+  sunset: { backgroundColor: Colors.gradients.sunset[0], ...Shadows.md, shadowColor: Colors.warning },
+  ocean: { backgroundColor: Colors.gradients.ocean[0], ...Shadows.md, shadowColor: Colors.primary },
+  premium: { backgroundColor: Colors.gradients.premium[0], ...Shadows.md, shadowColor: Colors.gradients.premium[0] },
 };
 
 export default function GradientIconContainer({
@@ -38,7 +39,7 @@ export default function GradientIconContainer({
   style,
 }: GradientIconContainerProps) {
   const config = SIZE_CONFIG[size];
-  const gradientColors = GRADIENT_COLORS[gradient];
+  const gradientStyle = GRADIENT_STYLES[gradient];
 
   return (
     <View
@@ -47,11 +48,9 @@ export default function GradientIconContainer({
         {
           width: config.size,
           height: config.size,
-          borderRadius: config.size / 2,
+          borderRadius: Math.round(config.size / 2),
         },
-        // Simulate gradient with background color (first color)
-        // For real gradients, use expo-linear-gradient
-        { backgroundColor: gradientColors[0] },
+        gradientStyle,
         style,
       ]}
     >
@@ -64,11 +63,5 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    // Shadow for depth
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
   },
 });

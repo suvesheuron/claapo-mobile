@@ -8,7 +8,7 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme';
 import Card from '../../components/ui/Card';
@@ -30,8 +30,10 @@ import {
   normalizeSkill,
   getSkillDisplay,
 } from '../../constants/roles';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 export default function ProfileEditScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const authUser = useAuthStore((s) => s.user);
   const role = authUser?.role;
 
@@ -345,7 +347,7 @@ export default function ProfileEditScreen({ navigation }: any) {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_HEIGHT + 20 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -1255,7 +1257,6 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: 40,
   },
   center: {
     flex: 1,

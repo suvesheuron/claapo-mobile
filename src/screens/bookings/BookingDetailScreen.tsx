@@ -32,6 +32,7 @@ import ReviewForm from '../../components/booking/ReviewForm';
 import { useAuthStore } from '../../stores/authStore';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { navigateToChatThread } from '../../navigation/chatNavigation';
+import { TAB_BAR_HEIGHT } from '../../navigation/tabConfig';
 
 function getUserName(user: any): string {
   if (!user) return 'Unknown';
@@ -754,7 +755,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.screenPadding,
-    paddingBottom: Spacing.xxxl,
+    paddingBottom: TAB_BAR_HEIGHT + Spacing.xxxl,
   },
   section: {
     marginBottom: Spacing.lg,
